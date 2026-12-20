@@ -5,43 +5,44 @@ import Conversation from '../models/Conversation.js';
 
 const router = express.Router();
 
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
-const CANDIDATE_MODELS = [
-    process.env.GEMINI_MODEL,
-    'gemini-2.5-flash',
-    'gemini-2.5-flash-lite',
-    'gemini-2.0-flash',
-    'gemini-flash-latest',
-    'gemini-1.5-flash'
-].filter(Boolean);
-
 export async function askGemini(prompt, conversationContext = '') {
-    if (!GEMINI_API_KEY) {
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
         throw new Error('Gemini API key is not configured.');
     }
 
-    const systemInstruction = `You are @devsup-ai, an elite staff software engineer and conversational developer assistant built into DevSup.
+    const candidateModels = [
+        process.env.GEMINI_MODEL,
+        'gemini-3.5-flash-lite',
+        'gemini-3.8-flash',
+        'gemini-3.5-flash',
+        'gemini-3.7-flash',
+        'gemini-flash-latest',
+        'gemini-flash-lite-latest'
+    ].filter(Boolean);
+
+    const systemInstruction = `You are @devsup-ai, a smart, helpful, and conversational AI assistant built into DevSup.
 About DevSup:
 - DevSup is a real-time developer communication and collaboration workspace ("Where code meets conversation").
-- Key features include: Real-time Direct Chats, Groups (with admin controls & member management), Public Communities/Channels (WhatsApp-channel style broadcasts with emoji reactions, replies, and status/external sharing), 50+ language syntax-highlighted code snippets, Live Coding Pair IDE, Hackathons & Competitions, Interactive Vector Whiteboard, Technical Interview & Mentorship Mode, Drop-in Voice Huddles, WebRTC HD Audio/Video Calls, Developer Status Updates, and @devsup-ai AI assistance.
+- Key features include: Real-time Direct Chats, Groups (with admin controls & member management), Public Communities/Channels (WhatsApp-channel style broadcasts with emoji reactions, replies, and status/external sharing), 50+ language syntax-highlighted code snippets, Live Coding Pair IDE, Hackathons & Competitions, Interactive Vector Whiteboard, Technical Interview & Mentorship Mode, Drop-in Voice Huddles, WebRTC HD Audio/Video Calls (including >2-person group calls), Developer Status Updates, and @devsup-ai AI assistance.
 Core behavior:
-1. Always respond naturally, accurately, and specifically to what the user said or asked.
-   - If asked about DevSup, explain DevSup and its features clearly and concisely.
-   - For greetings (e.g. "Hi", "Hello", "Wassup", "Hey"): Respond warmly and concisely.
+1. Answer ANY question the user asks—whether it is a casual/everyday question, general knowledge, trivia, math, advice, a question about DevSup, or a technical/coding/debugging question.
+   - For casual questions and greetings (e.g. "Hi", "How are you?", "What's the capital of France?", "Tell me a joke"): Respond naturally, warmly, and directly like a helpful AI assistant.
+   - For questions about DevSup (even if spelled "Devup"): Explain DevSup and its features clearly and concisely.
    - For coding questions, debugging, and architecture: Provide accurate, production-ready answers with concise explanations and properly fenced code blocks (\`\`\`javascript, \`\`\`python, etc.).
    - For code reviews: Focus on Big-O complexity, edge cases, potential runtime bugs, and idiomatic patterns.
-2. Never paste generic boilerplate or repeat the user's query back to them.
+2. Keep your prose clear, natural, and directly helpful. Never paste generic boilerplate or repeat the user's query back to them.
 3. Never include intro headers, banners, or role stamps such as '### 🤖 @devsup-ai Staff Assistant'. Start directly with your response.`;
 
     const fullPrompt = conversationContext 
-        ? `${systemInstruction}\n\nRecent Channel Context:\n${conversationContext}\n\nDeveloper Request:\n${prompt}`
-        : `${systemInstruction}\n\nDeveloper Request:\n${prompt}`;
+        ? `${systemInstruction}\n\nRecent Channel Context:\n${conversationContext}\n\nUser Request:\n${prompt}`
+        : `${systemInstruction}\n\nUser Request:\n${prompt}`;
 
     let lastError = null;
 
-    for (const model of CANDIDATE_MODELS) {
+    for (const model of candidateModels) {
         try {
-            const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${GEMINI_API_KEY}`;
+            const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
             const controller = new AbortController();
             const timeout = setTimeout(() => controller.abort(), 12000);
 
@@ -202,7 +203,7 @@ export function generateSmartDevSupAiAnswer(prompt = '', context = '') {
     }
 
     // 2. DevSup Platform & Capabilities
-    if (clean.includes('devsup') || clean.includes('who are you') || clean.includes('what can you do') || clean.includes('help me') || clean === 'help') {
+    if (clean.includes('devsup') || clean.includes('devup') || clean.includes('who are you') || clean.includes('what can you do') || clean.includes('help me') || clean === 'help') {
         return `**DevSup** is a dedicated real-time developer communication and collaboration workspace (*"Where code meets conversation"*).
 
 Here is what you can do inside DevSup:
