@@ -267,6 +267,9 @@ const CallOverlay = ({
     const [isAnswering, setIsAnswering] = useState(false);
     const [callDialog, setCallDialog] = useState(null);
     const [groupParticipants, setGroupParticipants] = useState([]);
+    const [upgradedToGroup, setUpgradedToGroup] = useState(false);
+    const upgradedToGroupRef = useRef(false);
+    const [invitedParticipantIds, setInvitedParticipantIds] = useState([]);
     const groupPeersRef = useRef(new Map()); // socketId -> { pc, queue, user }
 
     const callSessionIdRef = useRef(callConfig?.callSessionId || callConfig?.callerData?.callSessionId || `${mongoUserId}-${Date.now()}`);
@@ -545,7 +548,7 @@ const CallOverlay = ({
         clearInterval(timerRef.current);
         if (ringTimeoutRef.current) clearTimeout(ringTimeoutRef.current);
         if (socket && callConfig) {
-            const isGroup = !!(callConfig.isGroupCall || callConfig.callerData?.isGroupCall || activeConversation?.type === 'group');
+            const isGroup = !!(upgradedToGroupRef.current || callConfig.isGroupCall || callConfig.callerData?.isGroupCall || activeConversation?.type === 'group');
             const convId = activeConversation?._id || callConfig.conversationId || callConfig.callerData?.conversationId;
             if (isGroup) {
                 socket.emit('leave_group_call', { conversationId: convId });
@@ -603,6 +606,9 @@ const CallOverlay = ({
         setIsVideoOff(callConfig?.callType === 'audio');
         setRemoteVideoActive(false);
         setCallDuration(0);
+        setUpgradedToGroup(false);
+        upgradedToGroupRef.current = false;
+        setInvitedParticipantIds([]);
         onEndCall();
     }, [socket, callConfig, activeConversation, mongoUserId, onEndCall, getOtherParticipantId]);
 
@@ -610,8 +616,13 @@ const CallOverlay = ({
 
     const getMedia = useCallback(async () => {
         const stream = await navigator.mediaDevices.getUserMedia({
-            video: callConfig?.callType === 'video' ? { width: { ideal: 1280 }, height: { ideal: 720 } } : false,
-            audio: { echoCancellation: true, noiseSuppression: true },
+            video: callConfig?.callType === 'video' ? {
+                width: { ideal: 1280, min: 640 },
+                height: { ideal: 720, min: 480 },
+                frameRate: { ideal: 30, max: 30 },
+                facingMode: 'user'
+            } : false,
+            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
         });
         localStream.current = stream;
         if (localVideoEl.current) localVideoEl.current.srcObject = stream;
@@ -760,6 +771,7 @@ const CallOverlay = ({
                 socket.emit('join_group_call', {
                     conversationId: convId,
                     callSessionId: sessionId,
+                    callType: callConfig?.callType === 'audio' ? 'audio' : 'video',
                     user: {
                         _id: mongoUserId,
                         displayName: currentUserData?.displayName || 'Someone',
@@ -1041,6 +1053,56 @@ const CallOverlay = ({
             }
         };
 
+        const onUpgradeToGroupCall = async ({ conversationId: roomConvId, callSessionId: roomSessionId, callType: roomCallType }) => {
+            if (!roomConvId) return;
+            try {
+                if (peerConnection.current) {
+                    try { peerConnection.current.close(); } catch (e) {}
+                    peerConnection.current = null;
+                }
+                remoteStream.current = null;
+                setRemoteVideoActive(false);
+                setUpgradedToGroup(true);
+                upgradedToGroupRef.current = true;
+                if (roomSessionId) callSessionIdRef.current = roomSessionId;
+
+                socket.emit('join_group_call', {
+                    conversationId: roomConvId,
+                    callSessionId: roomSessionId || callSessionIdRef.current,
+                    callType: roomCallType || (callConfig?.callType === 'audio' ? 'audio' : 'video'),
+                    user: {
+                        _id: mongoUserId,
+                        displayName: currentUserData?.displayName || 'Someone',
+                        avatarUrl: currentUserData?.avatarUrl || ''
+                    }
+                }, async (res) => {
+                    if (res?.ok && Array.isArray(res.participants)) {
+                        const iceServers = await getIceServers();
+                        res.participants.forEach(async (p) => {
+                            if (!p.socketId || p.socketId === socket.id) return;
+                            if (socket.id < p.socketId) {
+                                try {
+                                    const pc = buildGroupPeerConnection(p.socketId, p.user, iceServers);
+                                    const offer = await pc.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: (roomCallType || callConfig?.callType) === 'video' });
+                                    await pc.setLocalDescription(offer);
+                                    socket.emit('group_call:signal', {
+                                        toSocketId: p.socketId,
+                                        signal: { type: 'offer', sdp: offer },
+                                        fromUser: currentUserData,
+                                        conversationId: roomConvId
+                                    });
+                                } catch (e) {
+                                    console.error('Error offering after group upgrade:', e);
+                                }
+                            }
+                        });
+                    }
+                });
+            } catch (err) {
+                console.error('Failed to upgrade call to group:', err);
+            }
+        };
+
         socket.on('call_accepted', onCallAccepted);
         socket.on('webrtc_ice_candidate', onIceCandidate);
         socket.on('call_ended', onCallEnded);
@@ -1048,6 +1110,7 @@ const CallOverlay = ({
         socket.on('group_call:peer_joined', onGroupPeerJoined);
         socket.on('group_call:peer_left', onGroupPeerLeft);
         socket.on('group_call:signal', onGroupCallSignal);
+        socket.on('upgrade_to_group_call', onUpgradeToGroupCall);
         return () => {
             socket.off('call_accepted', onCallAccepted);
             socket.off('webrtc_ice_candidate', onIceCandidate);
@@ -1056,6 +1119,7 @@ const CallOverlay = ({
             socket.off('group_call:peer_joined', onGroupPeerJoined);
             socket.off('group_call:peer_left', onGroupPeerLeft);
             socket.off('group_call:signal', onGroupCallSignal);
+            socket.off('upgrade_to_group_call', onUpgradeToGroupCall);
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [socket]);
@@ -1076,7 +1140,7 @@ const CallOverlay = ({
     const otherDisplayName = otherParticipant?.displayName || otherParticipant?.name || otherParticipant?.username || callConfig?.targetUser?.displayName || 'Contact';
     const otherAvatarUrl = otherParticipant?.avatarUrl || callConfig?.targetUser?.avatarUrl;
 
-    const isGroupCall = !!(callConfig?.isGroupCall || callConfig?.callerData?.isGroupCall || activeConversation?.type === 'group');
+    const isGroupCall = !!(upgradedToGroup || callConfig?.isGroupCall || callConfig?.callerData?.isGroupCall || activeConversation?.type === 'group');
     const groupName = callConfig?.groupName || callConfig?.callerData?.groupName || activeConversation?.name || 'Group';
     const groupAvatar = callConfig?.groupAvatarUrl || callConfig?.callerData?.groupAvatarUrl || activeConversation?.avatarUrl;
 
@@ -1319,102 +1383,69 @@ const CallOverlay = ({
                     </div>
 
                     {/* Main Video Area */}
-                    <div style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'hidden' }}>
+                    <div style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'hidden', backgroundColor: '#0b141a' }}>
                         {isGroupCall ? (
-                            groupParticipants.length === 0 ? (
-                                <div style={{
-                                    width: '100%',
-                                    height: '100%',
-                                    display: 'flex',
-                                    flexDirection: 'column',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    gap: '16px',
-                                    backgroundColor: '#080f15',
-                                    padding: '24px'
-                                }}>
-                                    <CallingAnimation>
-                                        <AvatarImg 
-                                            src={callerAvatar} 
-                                            alt={callerName} 
-                                            onError={e => { e.currentTarget.src = avatarFallback(callerName); }} 
-                                            style={{
-                                                width: '110px',
-                                                height: '110px',
-                                                borderRadius: '50%',
-                                                border: '3px solid #00e5ff',
-                                                boxShadow: '0 0 35px rgba(0, 229, 255, 0.35)',
-                                                objectFit: 'cover'
-                                            }}
-                                        />
-                                    </CallingAnimation>
-                                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px' }}>
-                                        <span style={{ fontSize: '1.4rem', fontWeight: '700', color: '#ffffff' }}>{callerName}</span>
-                                        <span style={{ color: '#00e5ff', fontSize: '0.92rem', fontWeight: '500' }}>Waiting for group members to join…</span>
-                                    </div>
-                                </div>
-                            ) : (
-                                <div style={{
-                                    width: '100%',
-                                    height: '100%',
-                                    padding: '70px 16px 110px',
-                                    display: 'grid',
-                                    gridTemplateColumns: groupParticipants.length === 1 ? '1fr' : 'repeat(auto-fit, minmax(260px, 1fr))',
-                                    gap: '14px',
-                                    overflowY: 'auto'
-                                }}>
-                                    {groupParticipants.map(peer => (
+                            (() => {
+                                const totalParticipants = groupParticipants.length + 1;
+                                return (
+                                    <div style={{
+                                        width: '100%',
+                                        height: '100%',
+                                        padding: '74px 16px 112px',
+                                        boxSizing: 'border-box',
+                                        display: 'grid',
+                                        gridTemplateColumns: totalParticipants <= 1
+                                            ? '1fr'
+                                            : totalParticipants === 2
+                                                ? 'repeat(auto-fit, minmax(280px, 1fr))'
+                                                : 'repeat(auto-fit, minmax(220px, 1fr))',
+                                        gap: '12px',
+                                        alignContent: 'center',
+                                        justifyItems: 'center',
+                                        overflowY: 'auto',
+                                        maxWidth: '1200px',
+                                        margin: '0 auto'
+                                    }}>
+                                        {/* Local User Tile */}
                                         <div
-                                            key={peer.socketId}
                                             style={{
                                                 position: 'relative',
-                                                backgroundColor: '#0c1622',
+                                                width: '100%',
+                                                maxWidth: totalParticipants <= 2 ? '560px' : '420px',
+                                                aspectRatio: '4 / 3',
+                                                backgroundColor: '#111b21',
                                                 borderRadius: '16px',
                                                 overflow: 'hidden',
-                                                border: '1.5px solid rgba(0, 229, 255, 0.25)',
+                                                border: '1.5px solid rgba(0, 229, 255, 0.45)',
                                                 display: 'flex',
                                                 alignItems: 'center',
-                                                justifyContent: 'center',
-                                                minHeight: '200px'
+                                                justifyContent: 'center'
                                             }}
                                         >
                                             <video
+                                                ref={localVideoCallbackRef}
                                                 autoPlay
                                                 playsInline
-                                                ref={el => {
-                                                    if (el && peer.stream && el.srcObject !== peer.stream) {
-                                                        el.srcObject = peer.stream;
-                                                        el.play().catch(() => {});
-                                                    }
-                                                }}
+                                                muted
                                                 style={{
                                                     width: '100%',
                                                     height: '100%',
                                                     objectFit: 'cover',
-                                                    display: peer.isVideo ? 'block' : 'none'
+                                                    transform: 'scaleX(-1)',
+                                                    display: isVideoOff ? 'none' : 'block'
                                                 }}
                                             />
-                                            {!peer.isVideo && (
-                                                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
+                                            {isVideoOff && (
+                                                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
                                                     <img
-                                                        src={peer.avatarUrl || '/default-avatar.svg'}
-                                                        alt={peer.name}
-                                                        onError={e => { e.currentTarget.src = '/default-avatar.svg'; }}
-                                                        style={{ width: '70px', height: '70px', borderRadius: '50%', objectFit: 'cover', border: '2px solid #00e5ff' }}
+                                                        src={myAvatar}
+                                                        alt={myName}
+                                                        onError={e => { e.currentTarget.src = avatarFallback(myName); }}
+                                                        style={{ width: '68px', height: '68px', borderRadius: '50%', objectFit: 'cover', border: '2px solid #00e5ff' }}
                                                     />
-                                                    <span style={{ color: '#ffffff', fontWeight: 600, fontSize: '0.9rem' }}>{peer.name}</span>
+                                                    <span style={{ color: '#94a3b8', fontSize: '0.82rem', fontWeight: 500 }}>Camera off</span>
                                                 </div>
                                             )}
-                                            <audio
-                                                autoPlay
-                                                playsInline
-                                                ref={el => {
-                                                    if (el && peer.stream && el.srcObject !== peer.stream) {
-                                                        el.srcObject = peer.stream;
-                                                        el.play().catch(() => {});
-                                                    }
-                                                }}
-                                            />
                                             <div style={{
                                                 position: 'absolute',
                                                 bottom: '8px',
@@ -1426,14 +1457,121 @@ const CallOverlay = ({
                                                 fontWeight: 600,
                                                 color: '#ffffff'
                                             }}>
-                                                {peer.name}
+                                                You {isMuted ? '🔇' : ''}
                                             </div>
                                         </div>
-                                    ))}
-                                </div>
-                            )
+
+                                        {/* Remote Group Participants */}
+                                        {groupParticipants.length === 0 ? (
+                                            <div style={{
+                                                width: '100%',
+                                                maxWidth: '560px',
+                                                aspectRatio: '4 / 3',
+                                                backgroundColor: '#111b21',
+                                                borderRadius: '16px',
+                                                border: '1px dashed rgba(0, 229, 255, 0.3)',
+                                                display: 'flex',
+                                                flexDirection: 'column',
+                                                alignItems: 'center',
+                                                justifyContent: 'center',
+                                                gap: '12px',
+                                                padding: '20px'
+                                            }}>
+                                                <CallingAnimation>
+                                                    <AvatarImg
+                                                        src={callerAvatar}
+                                                        alt={callerName}
+                                                        onError={e => { e.currentTarget.src = avatarFallback(callerName); }}
+                                                        style={{ width: '76px', height: '76px', borderRadius: '50%', border: '2.5px solid #00e5ff', objectFit: 'cover' }}
+                                                    />
+                                                </CallingAnimation>
+                                                <span style={{ color: '#00e5ff', fontSize: '0.88rem', fontWeight: '500', textAlign: 'center' }}>Waiting for others to join…</span>
+                                            </div>
+                                        ) : (
+                                            groupParticipants.map(peer => (
+                                                <div
+                                                    key={peer.socketId}
+                                                    style={{
+                                                        position: 'relative',
+                                                        width: '100%',
+                                                        maxWidth: totalParticipants <= 2 ? '560px' : '420px',
+                                                        aspectRatio: '4 / 3',
+                                                        backgroundColor: '#111b21',
+                                                        borderRadius: '16px',
+                                                        overflow: 'hidden',
+                                                        border: '1.5px solid rgba(255, 255, 255, 0.12)',
+                                                        display: 'flex',
+                                                        alignItems: 'center',
+                                                        justifyContent: 'center'
+                                                    }}
+                                                >
+                                                    <video
+                                                        autoPlay
+                                                        playsInline
+                                                        ref={el => {
+                                                            if (el && peer.stream && el.srcObject !== peer.stream) {
+                                                                el.srcObject = peer.stream;
+                                                                el.play().catch(() => {});
+                                                            }
+                                                        }}
+                                                        style={{
+                                                            width: '100%',
+                                                            height: '100%',
+                                                            objectFit: 'cover',
+                                                            display: peer.isVideo ? 'block' : 'none'
+                                                        }}
+                                                    />
+                                                    {!peer.isVideo && (
+                                                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
+                                                            <img
+                                                                src={peer.avatarUrl || '/default-avatar.svg'}
+                                                                alt={peer.name}
+                                                                onError={e => { e.currentTarget.src = '/default-avatar.svg'; }}
+                                                                style={{ width: '70px', height: '70px', borderRadius: '50%', objectFit: 'cover', border: '2px solid #00e5ff' }}
+                                                            />
+                                                            <span style={{ color: '#ffffff', fontWeight: 600, fontSize: '0.9rem' }}>{peer.name}</span>
+                                                        </div>
+                                                    )}
+                                                    <audio
+                                                        autoPlay
+                                                        playsInline
+                                                        ref={el => {
+                                                            if (el && peer.stream && el.srcObject !== peer.stream) {
+                                                                el.srcObject = peer.stream;
+                                                                el.play().catch(() => {});
+                                                            }
+                                                        }}
+                                                    />
+                                                    <div style={{
+                                                        position: 'absolute',
+                                                        bottom: '8px',
+                                                        left: '8px',
+                                                        backgroundColor: 'rgba(0, 0, 0, 0.65)',
+                                                        padding: '3px 8px',
+                                                        borderRadius: '8px',
+                                                        fontSize: '0.75rem',
+                                                        fontWeight: 600,
+                                                        color: '#ffffff'
+                                                    }}>
+                                                        {peer.name}
+                                                    </div>
+                                                </div>
+                                            ))
+                                        )}
+                                    </div>
+                                );
+                            })()
                         ) : (
-                            <>
+                            <div style={{
+                                width: '100%',
+                                height: '100%',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                padding: '68px 16px 104px',
+                                boxSizing: 'border-box',
+                                backgroundColor: '#0b141a'
+                            }}>
                                 <video
                                     ref={remoteVideoCallbackRef}
                                     autoPlay
@@ -1441,9 +1579,14 @@ const CallOverlay = ({
                                     muted
                                     onPlaying={() => setRemoteVideoActive(true)}
                                     style={{
-                                        width: '100%',
+                                        maxWidth: '100%',
+                                        maxHeight: '100%',
+                                        width: 'auto',
                                         height: '100%',
-                                        objectFit: 'cover',
+                                        borderRadius: '16px',
+                                        objectFit: 'contain',
+                                        backgroundColor: '#080f15',
+                                        boxShadow: '0 20px 50px rgba(0, 0, 0, 0.6)',
                                         display: remoteVideoActive ? 'block' : 'none'
                                     }}
                                 />
@@ -1457,7 +1600,7 @@ const CallOverlay = ({
                                         alignItems: 'center',
                                         justifyContent: 'center',
                                         gap: '16px',
-                                        backgroundColor: '#080f15'
+                                        backgroundColor: '#0b141a'
                                     }}>
                                         <img
                                             src={callerAvatar}
@@ -1498,18 +1641,19 @@ const CallOverlay = ({
                                         {callerName}
                                     </div>
                                 )}
-                            </>
+                            </div>
                         )}
                     </div>
 
-                    {/* Floating Picture-in-Picture Local Video (WhatsApp style across mobile & desktop) */}
+                    {/* Floating Picture-in-Picture Local Video (only for 1-on-1 video calls; group calls show You in the grid) */}
+                    {!isGroupCall && (
                     <div
                         title="Your camera"
                         style={{
                             position: 'absolute',
                             top: 'max(70px, env(safe-area-inset-top) + 60px)',
                             right: '18px',
-                            width: 'clamp(100px, 26vw, 175px)',
+                            width: 'clamp(96px, 24vw, 165px)',
                             aspectRatio: '3/4',
                             borderRadius: '16px',
                             overflow: 'hidden',
@@ -1574,6 +1718,7 @@ const CallOverlay = ({
                             You {isMuted ? '🔇' : ''}
                         </div>
                     </div>
+                    )}
                 </div>
 
             ) : (
@@ -1782,20 +1927,51 @@ const CallOverlay = ({
                                             </div>
                                         </div>
                                         <button
+                                            disabled={invitedParticipantIds.includes(String(contact._id || contact))}
                                             onClick={async () => {
                                                 const targetId = String(contact._id || contact);
                                                 if (!targetId || !socket) return;
                                                 const targetName = contact.displayName || contact.username || 'user';
+                                                const roomConvId = activeConversation?._id || callConfig?.conversationId || callConfig?.callerData?.conversationId;
                                                 try {
                                                     setToastMsg(`Inviting ${targetName} to call…`);
-                                                    const iceServers = await getIceServers();
-                                                    const pc = buildPeerConnection(targetId, iceServers);
-                                                    const offer = await pc.createOffer();
-                                                    await pc.setLocalDescription(offer);
+
+                                                    if (!upgradedToGroupRef.current && !callConfig?.isGroupCall && !callConfig?.callerData?.isGroupCall && activeConversation?.type !== 'group' && roomConvId) {
+                                                        const existingPartnerId = getOtherParticipantId();
+                                                        if (peerConnection.current) {
+                                                            try { peerConnection.current.close(); } catch (e) {}
+                                                            peerConnection.current = null;
+                                                        }
+                                                        remoteStream.current = null;
+                                                        setRemoteVideoActive(false);
+                                                        setUpgradedToGroup(true);
+                                                        upgradedToGroupRef.current = true;
+
+                                                        if (existingPartnerId) {
+                                                            socket.emit('upgrade_to_group_call', {
+                                                                targetUserId: existingPartnerId,
+                                                                conversationId: roomConvId,
+                                                                callSessionId: callSessionIdRef.current,
+                                                                callType: isVideoCall ? 'video' : 'audio'
+                                                            });
+                                                        }
+
+                                                        await new Promise((resolve) => {
+                                                            socket.emit('join_group_call', {
+                                                                conversationId: roomConvId,
+                                                                callSessionId: callSessionIdRef.current,
+                                                                callType: isVideoCall ? 'video' : 'audio',
+                                                                user: {
+                                                                    _id: mongoUserId,
+                                                                    displayName: currentUserData?.displayName || 'Someone',
+                                                                    avatarUrl: currentUserData?.avatarUrl || ''
+                                                                }
+                                                            }, resolve);
+                                                        });
+                                                    }
 
                                                     socket.emit('call_user', {
                                                         userToCall: targetId,
-                                                        signalData: offer,
                                                         from: mongoUserId,
                                                         callerInfo: {
                                                             name: currentUserData?.displayName || 'Someone',
@@ -1803,11 +1979,13 @@ const CallOverlay = ({
                                                             techDiscipline: currentUserData?.techDiscipline || ''
                                                         },
                                                         callType: isVideoCall ? 'video' : 'audio',
-                                                        conversationId: activeConversation?._id || callConfig?.conversationId,
+                                                        conversationId: roomConvId,
                                                         callSessionId: callSessionIdRef.current,
+                                                        groupName: activeConversation?.name || `${currentUserData?.displayName || 'Group'} Call`,
                                                         isGroupCall: true
                                                     });
 
+                                                    setInvitedParticipantIds(prev => [...prev, targetId]);
                                                     setIsAddingPerson(false);
                                                     setToastMsg(`Invited ${targetName} to the call!`);
                                                 } catch (err) {
@@ -1816,21 +1994,19 @@ const CallOverlay = ({
                                                 }
                                             }}
                                             style={{
-                                                backgroundColor: '#06B6D4',
+                                                backgroundColor: invitedParticipantIds.includes(String(contact._id || contact)) ? '#10b981' : '#06B6D4',
                                                 color: '#ffffff',
                                                 border: 'none',
                                                 padding: '8px 16px',
                                                 borderRadius: '20px',
-                                                cursor: 'pointer',
+                                                cursor: invitedParticipantIds.includes(String(contact._id || contact)) ? 'default' : 'pointer',
                                                 fontWeight: '600',
                                                 fontSize: '0.82rem',
                                                 transition: 'all 0.15s ease',
                                                 flexShrink: 0
                                             }}
-                                            onMouseEnter={e => e.currentTarget.style.backgroundColor = '#0891b2'}
-                                            onMouseLeave={e => e.currentTarget.style.backgroundColor = '#06b6d4'}
                                         >
-                                            Invite
+                                            {invitedParticipantIds.includes(String(contact._id || contact)) ? 'Invited ✓' : 'Invite'}
                                         </button>
                                     </div>
                                 ));

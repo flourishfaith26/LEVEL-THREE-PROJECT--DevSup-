@@ -6664,6 +6664,26 @@ export default function Dashboard() {
                                                         {isSelectingCurrentMessages ? <XCircle size={18} style={{ opacity: 0.8 }} /> : <CheckSquare size={18} style={{ opacity: 0.8 }} />}
                                                         {isSelectingCurrentMessages ? 'Cancel selection' : 'Select messages'}
                                                     </ContextMenuItem>
+                                                    {(!activeConversation.type || activeConversation.type === 'direct') && directChatPartner && (
+                                                        <ContextMenuItem
+                                                            style={{ color: isDirectChatBlocked ? 'var(--colors-accent)' : '#ef4444' }}
+                                                            onClick={() => {
+                                                                setIsHeaderMenuOpen(false);
+                                                                if (isDirectChatBlocked) {
+                                                                    if (window.confirm(`Are you sure you want to unblock ${directChatPartner?.displayName || 'this contact'}?`)) {
+                                                                        handleUnblockUser(directChatPartner._id, directChatPartner.displayName);
+                                                                    }
+                                                                } else {
+                                                                    if (window.confirm(`Are you sure you want to block ${directChatPartner?.displayName || 'this contact'}? You will not be able to exchange messages or calls.`)) {
+                                                                        handleBlockUser(directChatPartner._id, directChatPartner.displayName);
+                                                                    }
+                                                                }
+                                                            }}
+                                                        >
+                                                            {isDirectChatBlocked ? <ShieldCheck size={18} color="var(--colors-accent)" /> : <ShieldAlert size={18} color="#ef4444" />}
+                                                            {isDirectChatBlocked ? `Unblock ${directChatPartner?.displayName || 'contact'}` : `Block ${directChatPartner?.displayName || 'contact'}`}
+                                                        </ContextMenuItem>
+                                                    )}
                                                     <ContextMenuItem onClick={() => { setActiveConversationId(null); setIsHeaderMenuOpen(false); }}>
                                                         <X size={18} style={{ opacity: 0.8 }} />
                                                         Close chat

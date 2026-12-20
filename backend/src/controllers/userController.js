@@ -209,10 +209,16 @@ export const searchByUsername = async (req, res) => {
 
 export const blockUser = async (req, res) => {
     try {
-        const auth0Id = req.auth.payload.sub;
+        const auth0Id = req.auth?.payload?.sub;
         const { targetUserId } = req.params;
 
-        const currentUser = await User.findOne({ auth0Id });
+        const currentUser = await User.findOne({
+            $or: [
+                { auth0Id },
+                { _id: mongoose.isValidObjectId(auth0Id) ? auth0Id : null },
+                { email: req.auth?.payload?.email }
+            ].filter(Boolean)
+        });
         if (!currentUser) return res.status(404).json({ message: 'User not found' });
 
         if (currentUser._id.toString() === targetUserId) {
@@ -247,10 +253,16 @@ export const blockUser = async (req, res) => {
 
 export const unblockUser = async (req, res) => {
     try {
-        const auth0Id = req.auth.payload.sub;
+        const auth0Id = req.auth?.payload?.sub;
         const { targetUserId } = req.params;
 
-        const currentUser = await User.findOne({ auth0Id });
+        const currentUser = await User.findOne({
+            $or: [
+                { auth0Id },
+                { _id: mongoose.isValidObjectId(auth0Id) ? auth0Id : null },
+                { email: req.auth?.payload?.email }
+            ].filter(Boolean)
+        });
         if (!currentUser) return res.status(404).json({ message: 'User not found' });
 
         if (!currentUser.blockedUsers) {
@@ -275,8 +287,14 @@ export const unblockUser = async (req, res) => {
 
 export const getBlockedUsers = async (req, res) => {
     try {
-        const auth0Id = req.auth.payload.sub;
-        const currentUser = await User.findOne({ auth0Id }).populate('blockedUsers', '_id displayName username avatarUrl techDiscipline about');
+        const auth0Id = req.auth?.payload?.sub;
+        const currentUser = await User.findOne({
+            $or: [
+                { auth0Id },
+                { _id: mongoose.isValidObjectId(auth0Id) ? auth0Id : null },
+                { email: req.auth?.payload?.email }
+            ].filter(Boolean)
+        }).populate('blockedUsers', '_id displayName username avatarUrl techDiscipline about');
         if (!currentUser) return res.status(404).json({ message: 'User not found' });
 
         res.status(200).json(currentUser.blockedUsers || []);

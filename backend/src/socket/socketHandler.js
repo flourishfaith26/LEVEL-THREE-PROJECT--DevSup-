@@ -1116,7 +1116,7 @@ export const setupSocket = (io) => {
             }
         });
 
-        socket.on('join_group_call', async ({ conversationId, callSessionId, user }, acknowledge) => {
+        socket.on('join_group_call', async ({ conversationId, callSessionId, callType, user }, acknowledge) => {
             try {
                 const convIdStr = String(conversationId);
                 const userId = String(socket.data.userId || user?._id || user?.id);
@@ -1129,7 +1129,7 @@ export const setupSocket = (io) => {
                         callSessionId: callSessionId || `${userId}-${Date.now()}`,
                         callerId: userId,
                         callerInfo: user,
-                        callType: 'video',
+                        callType: callType === 'audio' ? 'audio' : 'video',
                         groupName: conv?.name || 'Group Call',
                         groupAvatarUrl: conv?.avatarUrl || '',
                         startedAt: Date.now(),
@@ -1253,6 +1253,15 @@ export const setupSocket = (io) => {
                     conversationId
                 });
             }
+        });
+
+        socket.on('upgrade_to_group_call', ({ targetUserId, conversationId, callSessionId, callType }) => {
+            if (!targetUserId || !conversationId) return;
+            io.to(getUserRoom(targetUserId)).emit('upgrade_to_group_call', {
+                conversationId: String(conversationId),
+                callSessionId,
+                callType
+            });
         });
 
         // 10. Track User Going Offline
