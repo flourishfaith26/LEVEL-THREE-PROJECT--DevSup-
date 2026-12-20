@@ -207,8 +207,9 @@ export const addMembersToConversation = async (req, res) => {
     if (conversation.type !== 'group') return res.status(400).json({ message: 'Cannot add members to a direct chat' });
 
     const auth0Id = req.auth?.payload?.sub;
+    let currentUser = null;
     if (auth0Id) {
-      const currentUser = await User.findOne({
+      currentUser = await User.findOne({
         $or: [
           { auth0Id },
           { _id: mongoose.isValidObjectId(auth0Id) ? auth0Id : null },
@@ -236,8 +237,35 @@ export const addMembersToConversation = async (req, res) => {
       .filter(mId => mongoose.isValidObjectId(mId) && !currentParticipantIds.includes(String(mId)))
       .map(mId => new mongoose.Types.ObjectId(mId));
     
+    let createdSystemMessage = null;
     if (validUniqueNewObjectIds.length > 0) {
       conversation.participants.push(...validUniqueNewObjectIds);
+
+      const addedUsers = await User.find({ _id: { $in: validUniqueNewObjectIds } }).select('displayName username');
+      const actorId = currentUser?._id || conversation.admins?.[0] || conversation.participants?.[0];
+      const actorName = currentUser?.displayName || 'An admin';
+      const systemPayload = {
+        type: 'MEMBER_ADDED',
+        actorId: actorId ? String(actorId) : '',
+        actorName,
+        addedMembers: addedUsers.map(u => ({
+          _id: String(u._id),
+          displayName: u.displayName || (u.username ? `@${u.username}` : 'Member')
+        }))
+      };
+
+      conversation.messageSequence = (conversation.messageSequence || 0) + 1;
+      const sysMsg = new Message({
+        conversationId: conversation._id,
+        sender: actorId,
+        content: `$SYSTEM_EVENT$|MEMBER_ADDED|${JSON.stringify(systemPayload)}`,
+        sequence: conversation.messageSequence
+      });
+      await sysMsg.save();
+      await sysMsg.populate('sender', 'displayName avatarUrl username');
+      createdSystemMessage = sysMsg;
+
+      conversation.lastMessage = sysMsg._id;
       await conversation.save();
     }
 
@@ -248,6 +276,14 @@ export const addMembersToConversation = async (req, res) => {
 
     const io = req.app.get('io');
     if (io) {
+      if (createdSystemMessage) {
+        io.to(String(id)).emit('receive_message', createdSystemMessage);
+        if (populatedConversation?.participants) {
+          populatedConversation.participants.forEach(p => {
+            io.to(`user:${String(p._id || p)}`).emit('receive_message', createdSystemMessage);
+          });
+        }
+      }
       io.to(String(id)).emit('conversation_updated', populatedConversation);
       if (populatedConversation?.participants) {
         populatedConversation.participants.forEach(p => {

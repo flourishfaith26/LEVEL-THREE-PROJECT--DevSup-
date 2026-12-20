@@ -2354,6 +2354,7 @@ export default function Dashboard() {
     // Modal State
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isAddMembersModalOpen, setIsAddMembersModalOpen] = useState(false);
+    const [addMembersStatus, setAddMembersStatus] = useState('idle'); // 'idle' | 'adding' | 'added'
     const [addMembersSearchQuery, setAddMembersSearchQuery] = useState('');
     const [selectedMembersToAdd, setSelectedMembersToAdd] = useState([]);
     const [addMembersSearchResults, setAddMembersSearchResults] = useState([]);
@@ -2459,6 +2460,7 @@ export default function Dashboard() {
     // Reset and preload users whenever Add Members modal opens
     useEffect(() => {
         if (isAddMembersModalOpen) {
+            setAddMembersStatus('idle');
             setSelectedMembersToAdd([]);
             setAddMembersSearchQuery('');
             setAddMembersSearchResults([]);
@@ -2910,7 +2912,9 @@ export default function Dashboard() {
                                 const notificationOptions = {
                                     body: appSettingsRef.current?.showPreviews === false
                                         ? 'You received a message'
-                                        : (typeof incomingMessage.content === 'string' && incomingMessage.content.startsWith('$CALL_LOG$'))
+                                        : (typeof incomingMessage.content === 'string' && incomingMessage.content.startsWith('$SYSTEM_EVENT$|'))
+                                            ? formatSystemEventText(incomingMessage.content, currentUid)
+                                            : (typeof incomingMessage.content === 'string' && incomingMessage.content.startsWith('$CALL_LOG$'))
                                             ? (() => {
                                                 const parts = incomingMessage.content.split('|');
                                                 const cType = parts[1] === 'video' ? 'video call' : 'voice call';
@@ -3517,35 +3521,54 @@ export default function Dashboard() {
     };
 
     const handleAddMembersToGroup = async () => {
-        if (selectedMembersToAdd.length === 0 || !activeConversationId) return;
+        if (selectedMembersToAdd.length === 0 || !activeConversationId || addMembersStatus !== 'idle') return;
 
+        setAddMembersStatus('adding');
         try {
             const token = await getAccessTokenSilently();
-            const res = await fetch(`${BACKEND_URL}/api/conversations/${activeConversationId}/members`, {
-                method: 'POST',
-                headers: {
-                    Authorization: `Bearer ${token}`,
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({
-                    newMemberIds: selectedMembersToAdd
-                })
-            });
+            const [res] = await Promise.all([
+                fetch(`${BACKEND_URL}/api/conversations/${activeConversationId}/members`, {
+                    method: 'POST',
+                    headers: {
+                        Authorization: `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        newMemberIds: selectedMembersToAdd
+                    })
+                }),
+                new Promise(resolve => setTimeout(resolve, 1000))
+            ]);
 
             const data = await res.json();
             if (res.ok) {
                 setConversations(prev => prev.map(c => c._id === data._id ? data : c));
                 setActiveConversation(data);
-                showToast(`Added ${selectedMembersToAdd.length} member${selectedMembersToAdd.length > 1 ? 's' : ''} to group!`);
-                setIsAddMembersModalOpen(false);
-                setSelectedMembersToAdd([]);
-                setAddMembersSearchQuery('');
-                setAddMembersSearchResults([]);
+
+                if (data.lastMessage && typeof data.lastMessage.content === 'string' && data.lastMessage.content.startsWith('$SYSTEM_EVENT$')) {
+                    setMessages(prev => {
+                        if (prev.some(m => String(m._id) === String(data.lastMessage._id))) return prev;
+                        return [...prev, data.lastMessage];
+                    });
+                }
+
+                setAddMembersStatus('added');
+                setTimeout(() => {
+                    setIsAddMembersModalOpen(false);
+                    setIsDrawerOpen(false);
+                    setActiveContactPane(null);
+                    setSelectedMembersToAdd([]);
+                    setAddMembersSearchQuery('');
+                    setAddMembersSearchResults([]);
+                    setAddMembersStatus('idle');
+                }, 900);
             } else {
+                setAddMembersStatus('idle');
                 showToast(data.message || data.error || 'Failed to add members');
             }
         } catch (error) {
             console.error('Failed to add members:', error);
+            setAddMembersStatus('idle');
             showToast('Failed to add members: ' + (error.message || String(error)));
         }
     };
@@ -4640,7 +4663,7 @@ export default function Dashboard() {
     const showChatArea = !!activeConversationId || (activeTab === 'settings' && !!activeSettingTab) || isLiveCodingOpen;
 
     const isAudioUrl = (url, mimeType) => {
-        if (typeof url !== 'string' || url.startsWith('$STATUS_REPLY$') || url.startsWith('$CALL_LOG$')) return false;
+        if (typeof url !== 'string' || url.startsWith('$STATUS_REPLY$') || url.startsWith('$CALL_LOG$') || url.startsWith('$SYSTEM_EVENT$')) return false;
         const cleanUrl = url.split('#')[0].split('?')[0].toLowerCase();
         if (url.includes('voice_note') || cleanUrl.endsWith('voice_note.webm') || url.includes('/audio/upload/') || url.includes('/audio/')) return true;
         if (mimeType) {
@@ -4679,7 +4702,7 @@ export default function Dashboard() {
     };
 
     const isVideoUrl = (url, mimeType) => {
-        if (typeof url !== 'string' || url.startsWith('$STATUS_REPLY$') || url.startsWith('$CALL_LOG$')) return false;
+        if (typeof url !== 'string' || url.startsWith('$STATUS_REPLY$') || url.startsWith('$CALL_LOG$') || url.startsWith('$SYSTEM_EVENT$')) return false;
         if (isAudioUrl(url, mimeType)) return false;
         if (mimeType) {
             if (mimeType.startsWith('video/') || mimeType === 'video') return true;
@@ -4691,7 +4714,7 @@ export default function Dashboard() {
     };
 
     const isImageUrl = (url, mimeType) => {
-        if (typeof url !== 'string' || url.startsWith('$STATUS_REPLY$') || url.startsWith('$CALL_LOG$')) return false;
+        if (typeof url !== 'string' || url.startsWith('$STATUS_REPLY$') || url.startsWith('$CALL_LOG$') || url.startsWith('$SYSTEM_EVENT$')) return false;
         if (mimeType) {
             if (mimeType.startsWith('image/') || mimeType === 'image' || mimeType === 'photo' || mimeType === 'whiteboard') return true;
             if (mimeType.startsWith('video/') || mimeType.startsWith('audio/')) return false;
@@ -4702,7 +4725,7 @@ export default function Dashboard() {
     };
 
     const isDocumentUrl = (url, mimeType, attachmentName = '') => {
-        if (typeof url !== 'string' || url.startsWith('$STATUS_REPLY$') || url.startsWith('$CALL_LOG$')) return false;
+        if (typeof url !== 'string' || url.startsWith('$STATUS_REPLY$') || url.startsWith('$CALL_LOG$') || url.startsWith('$SYSTEM_EVENT$')) return false;
         if (isAudioUrl(url, mimeType) || isVideoUrl(url, mimeType) || isImageUrl(url, mimeType)) return false;
         if (mimeType) {
             if (mimeType.startsWith('application/') || mimeType.startsWith('text/') || mimeType === 'document' || mimeType === 'file') return true;
@@ -4908,6 +4931,10 @@ export default function Dashboard() {
         const name = lastMsg.attachmentName || '';
         const caption = lastMsg.caption?.trim() ? ` ${lastMsg.caption.trim()}` : '';
 
+        if (content.startsWith('$SYSTEM_EVENT$|')) {
+            return formatSystemEventText(content, myId);
+        }
+
         if (content.startsWith('$STATUS_REPLY$|') || content.startsWith('[Status:') || content.startsWith('[Status :')) {
             const parsed = parseStatusReply(content);
             const icon = parsed?.type === 'video' ? '🎥' : parsed?.type === 'text' ? '📝' : '📷';
@@ -4957,7 +4984,30 @@ export default function Dashboard() {
         return prefix + 'No messages yet';
     };
 
-    const isCloudinaryUrl = (url) => typeof url === 'string' && !url.startsWith('$STATUS_REPLY$') && !url.startsWith('$CALL_LOG$') && url.includes('res.cloudinary.com');
+    const formatSystemEventText = (content, currentUserId) => {
+        if (typeof content !== 'string' || !content.startsWith('$SYSTEM_EVENT$|')) return '';
+        const parts = content.split('|');
+        const eventType = parts[1];
+        const jsonStr = parts.slice(2).join('|');
+        try {
+            const data = JSON.parse(jsonStr);
+            if (eventType === 'MEMBER_ADDED') {
+                const isMe = data.actorId && currentUserId && String(data.actorId) === String(currentUserId);
+                const actorLabel = isMe ? 'You' : (data.actorName || 'An admin');
+                const members = Array.isArray(data.addedMembers) ? data.addedMembers : [];
+                const memberNames = members.map(m =>
+                    (m._id && currentUserId && String(m._id) === String(currentUserId)) ? 'you' : (m.displayName || 'a new member')
+                );
+                if (memberNames.length === 0) return `${actorLabel} added a new member`;
+                if (memberNames.length === 1) return `${actorLabel} added ${memberNames[0]}`;
+                if (memberNames.length === 2) return `${actorLabel} added ${memberNames[0]} and ${memberNames[1]}`;
+                return `${actorLabel} added ${memberNames.slice(0, -1).join(', ')} and ${memberNames[memberNames.length - 1]}`;
+            }
+        } catch (e) {}
+        return 'Group updated';
+    };
+
+    const isCloudinaryUrl = (url) => typeof url === 'string' && !url.startsWith('$STATUS_REPLY$') && !url.startsWith('$CALL_LOG$') && !url.startsWith('$SYSTEM_EVENT$') && url.includes('res.cloudinary.com');
     const openMediaViewer = (src, type = 'image', title = '') => {
         if (src) setMediaViewer({ src, type, title });
     };
@@ -6991,6 +7041,34 @@ export default function Dashboard() {
                                                                     </div>
                                                                 </div>
                                                             )}
+                                                            {typeof msg.content === 'string' && msg.content.startsWith('$SYSTEM_EVENT$|') ? (
+                                                                <div id={`message-${msg._id || msg.createdAt}`} style={{
+                                                                    width: '100%',
+                                                                    display: 'flex',
+                                                                    justifyContent: 'center',
+                                                                    margin: '10px 0'
+                                                                }}>
+                                                                    <div style={{
+                                                                        display: 'inline-flex',
+                                                                        alignItems: 'center',
+                                                                        gap: '6px',
+                                                                        backgroundColor: 'rgba(30, 41, 59, 0.82)',
+                                                                        backdropFilter: 'blur(8px)',
+                                                                        border: '1px solid rgba(255, 255, 255, 0.08)',
+                                                                        padding: '5px 14px',
+                                                                        borderRadius: '14px',
+                                                                        fontSize: '0.8rem',
+                                                                        fontWeight: '500',
+                                                                        color: 'var(--colors-textMuted, #94a3b8)',
+                                                                        boxShadow: '0 1px 4px rgba(0,0,0,0.18)',
+                                                                        textAlign: 'center',
+                                                                        maxWidth: '85%'
+                                                                    }}>
+                                                                        <UserPlus size={13} color="var(--colors-accent, #06b6d4)" style={{ flexShrink: 0 }} />
+                                                                        <span>{formatSystemEventText(msg.content, mongoUserId)}</span>
+                                                                    </div>
+                                                                </div>
+                                                            ) : (
                                                             <div id={`message-${msg._id || msg.createdAt}`} data-message-date={formatMessageDate(msg.createdAt)} style={{ 
                                                             display: 'flex', 
                                                             flexDirection: isOwnMessage ? 'row-reverse' : 'row', 
@@ -7902,6 +7980,7 @@ export default function Dashboard() {
                                                             </ChatBubble>
                                                             </ChatBubbleWrapper>
                                                         </div>
+                                                        )}
                                                         </div>
                                                     )
                                                 })}
@@ -9890,7 +9969,7 @@ export default function Dashboard() {
 
             {/* Add Members Modal */}
             {isAddMembersModalOpen && activeConversation?.type === 'group' && (
-                <ModalOverlay onClick={() => setIsAddMembersModalOpen(false)}>
+                <ModalOverlay onClick={() => { if (addMembersStatus === 'idle') setIsAddMembersModalOpen(false); }}>
                     <ModalContent onClick={e => e.stopPropagation()} style={{ 
                         gap: isMobileViewport ? '16px' : '24px', 
                         padding: isMobileViewport ? '20px 16px' : '32px', 
@@ -9908,7 +9987,7 @@ export default function Dashboard() {
                                 <h2 style={{ margin: 0, fontSize: '1.6rem', fontWeight: '800', color: 'var(--colors-textMain)' }}>Add Members</h2>
                                 <span style={{ fontSize: '0.85rem', color: 'var(--colors-accent)', fontWeight: '600' }}>Expand your group</span>
                             </div>
-                            <IconButton onClick={() => setIsAddMembersModalOpen(false)} style={{ backgroundColor: 'var(--colors-bg)', border: '1px solid var(--colors-border)', width: '36px', height: '36px', borderRadius: '50%', color: 'var(--colors-textMuted)', transition: 'all 0.2s ease' }} onMouseEnter={(e) => { e.currentTarget.style.color = 'var(--colors-textMain)'; e.currentTarget.style.borderColor = 'var(--colors-textMuted)'; }} onMouseLeave={(e) => { e.currentTarget.style.color = 'var(--colors-textMuted)'; e.currentTarget.style.borderColor = 'var(--colors-border)'; }}>
+                            <IconButton onClick={() => { if (addMembersStatus === 'idle') setIsAddMembersModalOpen(false); }} style={{ backgroundColor: 'var(--colors-bg)', border: '1px solid var(--colors-border)', width: '36px', height: '36px', borderRadius: '50%', color: 'var(--colors-textMuted)', transition: 'all 0.2s ease', opacity: addMembersStatus !== 'idle' ? 0.4 : 1, pointerEvents: addMembersStatus !== 'idle' ? 'none' : 'auto' }} onMouseEnter={(e) => { e.currentTarget.style.color = 'var(--colors-textMain)'; e.currentTarget.style.borderColor = 'var(--colors-textMuted)'; }} onMouseLeave={(e) => { e.currentTarget.style.color = 'var(--colors-textMuted)'; e.currentTarget.style.borderColor = 'var(--colors-border)'; }}>
                                 <X size={18} />
                             </IconButton>
                         </div>
@@ -10096,27 +10175,47 @@ export default function Dashboard() {
                             variant="primary"
                             fullWidth
                             onClick={handleAddMembersToGroup}
-                            disabled={selectedMembersToAdd.length === 0}
+                            disabled={selectedMembersToAdd.length === 0 || addMembersStatus !== 'idle'}
                             style={{ 
                                 padding: '16px', 
                                 borderRadius: '16px', 
                                 fontSize: '1.05rem', 
                                 fontWeight: '700', 
                                 marginTop: '4px',
-                                backgroundColor: selectedMembersToAdd.length > 0 ? 'var(--colors-accent)' : 'var(--colors-bg)',
-                                color: selectedMembersToAdd.length > 0 ? '#ffffff' : 'var(--colors-textMuted)',
-                                border: selectedMembersToAdd.length > 0 ? 'none' : '1px solid var(--colors-border)',
-                                cursor: selectedMembersToAdd.length === 0 ? 'not-allowed' : 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                gap: '10px',
+                                backgroundColor: addMembersStatus === 'added'
+                                    ? '#10b981'
+                                    : (selectedMembersToAdd.length > 0 ? 'var(--colors-accent)' : 'var(--colors-bg)'),
+                                color: (selectedMembersToAdd.length > 0 || addMembersStatus !== 'idle') ? '#ffffff' : 'var(--colors-textMuted)',
+                                border: (selectedMembersToAdd.length > 0 || addMembersStatus !== 'idle') ? 'none' : '1px solid var(--colors-border)',
+                                cursor: (selectedMembersToAdd.length === 0 || addMembersStatus !== 'idle') ? (addMembersStatus !== 'idle' ? 'default' : 'not-allowed') : 'pointer',
                                 transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-                                boxShadow: selectedMembersToAdd.length > 0 ? '0 8px 25px -5px rgba(6, 182, 212, 0.5)' : 'none',
-                                transform: selectedMembersToAdd.length > 0 ? 'translateY(-2px)' : 'none'
+                                boxShadow: addMembersStatus === 'added'
+                                    ? '0 8px 25px -5px rgba(16, 185, 129, 0.5)'
+                                    : (selectedMembersToAdd.length > 0 ? '0 8px 25px -5px rgba(6, 182, 212, 0.5)' : 'none'),
+                                transform: (selectedMembersToAdd.length > 0 && addMembersStatus === 'idle') ? 'translateY(-2px)' : 'none'
                             }}
-                            onMouseEnter={(e) => { if (selectedMembersToAdd.length > 0) { e.currentTarget.style.backgroundColor = 'var(--colors-accentHover)'; e.currentTarget.style.transform = 'translateY(-3px)'; e.currentTarget.style.boxShadow = '0 12px 30px -5px rgba(6, 182, 212, 0.6)'; } }}
-                            onMouseLeave={(e) => { if (selectedMembersToAdd.length > 0) { e.currentTarget.style.backgroundColor = 'var(--colors-accent)'; e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 8px 25px -5px rgba(6, 182, 212, 0.5)'; } }}
-                            onMouseDown={(e) => { if (selectedMembersToAdd.length > 0) { e.currentTarget.style.transform = 'translateY(1px)'; e.currentTarget.style.boxShadow = '0 4px 15px -5px rgba(6, 182, 212, 0.4)'; } }}
-                            onMouseUp={(e) => { if (selectedMembersToAdd.length > 0) { e.currentTarget.style.transform = 'translateY(-3px)'; e.currentTarget.style.boxShadow = '0 12px 30px -5px rgba(6, 182, 212, 0.6)'; } }}
+                            onMouseEnter={(e) => { if (selectedMembersToAdd.length > 0 && addMembersStatus === 'idle') { e.currentTarget.style.backgroundColor = 'var(--colors-accentHover)'; e.currentTarget.style.transform = 'translateY(-3px)'; e.currentTarget.style.boxShadow = '0 12px 30px -5px rgba(6, 182, 212, 0.6)'; } }}
+                            onMouseLeave={(e) => { if (selectedMembersToAdd.length > 0 && addMembersStatus === 'idle') { e.currentTarget.style.backgroundColor = 'var(--colors-accent)'; e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 8px 25px -5px rgba(6, 182, 212, 0.5)'; } }}
+                            onMouseDown={(e) => { if (selectedMembersToAdd.length > 0 && addMembersStatus === 'idle') { e.currentTarget.style.transform = 'translateY(1px)'; e.currentTarget.style.boxShadow = '0 4px 15px -5px rgba(6, 182, 212, 0.4)'; } }}
+                            onMouseUp={(e) => { if (selectedMembersToAdd.length > 0 && addMembersStatus === 'idle') { e.currentTarget.style.transform = 'translateY(-3px)'; e.currentTarget.style.boxShadow = '0 12px 30px -5px rgba(6, 182, 212, 0.6)'; } }}
                         >
-                            {selectedMembersToAdd.length > 0 ? `Add ${selectedMembersToAdd.length} Member${selectedMembersToAdd.length !== 1 ? 's' : ''}` : 'Add Members'}
+                            {addMembersStatus === 'adding' ? (
+                                <>
+                                    <div style={{ width: '18px', height: '18px', border: '2.5px solid #ffffff', borderTop: '2.5px solid transparent', borderRadius: '50%', animation: 'spin 0.8s linear infinite', flexShrink: 0 }} />
+                                    <span>Adding...</span>
+                                </>
+                            ) : addMembersStatus === 'added' ? (
+                                <>
+                                    <Check size={18} strokeWidth={3} />
+                                    <span>Member added</span>
+                                </>
+                            ) : (
+                                selectedMembersToAdd.length > 0 ? `Add ${selectedMembersToAdd.length} Member${selectedMembersToAdd.length !== 1 ? 's' : ''}` : 'Add Members'
+                            )}
                         </Button>
                     </ModalContent>
                 </ModalOverlay>
