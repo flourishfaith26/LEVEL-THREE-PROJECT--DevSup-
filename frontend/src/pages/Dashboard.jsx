@@ -2353,6 +2353,8 @@ export default function Dashboard() {
     const recordingIntervalRef = useRef(null);
     // Modal State
     const [isModalOpen, setIsModalOpen] = useState(false);
+    const [isCreatingConversation, setIsCreatingConversation] = useState(false);
+    const isCreatingConvRef = useRef(false);
     const [isAddMembersModalOpen, setIsAddMembersModalOpen] = useState(false);
     const [addMembersStatus, setAddMembersStatus] = useState('idle'); // 'idle' | 'adding' | 'added'
     const [addMembersSearchQuery, setAddMembersSearchQuery] = useState('');
@@ -3395,6 +3397,7 @@ export default function Dashboard() {
     };
 
     const handleCreateConversation = async () => {
+        if (isCreatingConvRef.current) return;
         const isCommunity = convType === 'community';
         if (!isCommunity && selectedUsers.length === 0) return;
         if ((convType === 'group' || isCommunity) && !convName.trim()) return;
@@ -3412,6 +3415,8 @@ export default function Dashboard() {
             }
         }
 
+        isCreatingConvRef.current = true;
+        setIsCreatingConversation(true);
         try {
             const token = await getAccessTokenSilently();
             const res = await fetch(`${BACKEND_URL}/api/conversations`, {
@@ -3432,6 +3437,10 @@ export default function Dashboard() {
             });
 
             const newConv = await res.json();
+            if (!res.ok) {
+                showToast(newConv?.message || 'Failed to create conversation. Please try again.');
+                return;
+            }
 
             setConversations(prev => {
                 if (prev.some(c => c._id === newConv._id)) return prev;
@@ -3451,10 +3460,10 @@ export default function Dashboard() {
                 setActiveTab('chats');
             }
 
+            setIsModalOpen(false);
             setActiveConversationId(newConv._id);
             setActiveConversation(newConv);
             showToast(isCommunity ? 'Community created and published!' : (convType === 'group' ? 'Group created successfully!' : 'Conversation started!'));
-            setIsModalOpen(false);
             setConvName('');
             setConvDescription('');
             setConvAvatarUrl('');
@@ -3464,6 +3473,9 @@ export default function Dashboard() {
         } catch (error) {
             console.error('Failed to create conversation:', error);
             showToast('Failed to create conversation. Please try again.');
+        } finally {
+            isCreatingConvRef.current = false;
+            setIsCreatingConversation(false);
         }
     };
 
@@ -6794,21 +6806,28 @@ export default function Dashboard() {
                                 );
                             })()}
 
-                            {!isMobileViewport && activeTab === 'communities' && activeConversation.type === 'group' && (
-                                <div style={{ display: 'flex', gap: '24px', padding: '0 24px', borderBottom: '1px solid var(--colors-border)', backgroundColor: 'var(--colors-surface)', flexShrink: 0 }}>
+                            {activeTab === 'communities' && activeConversation.type === 'group' && (
+                                <div style={{ display: 'flex', gap: isMobileViewport ? '16px' : '24px', padding: isMobileViewport ? '0 14px' : '0 24px', borderBottom: '1px solid var(--colors-border)', backgroundColor: 'var(--colors-surface)', flexShrink: 0, overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
                                     {['chat', 'live coding', 'hackathons', 'competitions'].map(tab => (
                                         <div
                                             key={tab}
-                                            onClick={() => setCommunityTab(tab)}
+                                            onClick={() => {
+                                                setIsLiveCodingOpen(false);
+                                                setIsHackathonOpen(false);
+                                                setCommunityTab(tab);
+                                            }}
                                             style={{
-                                                padding: '16px 0',
+                                                padding: isMobileViewport ? '12px 0' : '16px 0',
+                                                fontSize: isMobileViewport ? '0.88rem' : '0.95rem',
                                                 textTransform: 'capitalize',
                                                 cursor: 'pointer',
                                                 color: communityTab === tab ? 'var(--colors-accent)' : 'var(--colors-textMuted)',
                                                 borderBottom: communityTab === tab ? '3px solid var(--colors-accent)' : '3px solid transparent',
                                                 fontWeight: communityTab === tab ? '600' : '500',
                                                 transition: 'all 0.2s',
-                                                marginBottom: '-1px'
+                                                marginBottom: '-1px',
+                                                whiteSpace: 'nowrap',
+                                                flexShrink: 0
                                             }}
                                         >
                                             {tab}
@@ -8285,8 +8304,8 @@ export default function Dashboard() {
                                     )}
                                 </>
                             ) : communityTab === 'live coding' ? (
-                                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', position: 'relative', minHeight: 0 }}>
-                                    <Suspense fallback={null}>
+                                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', position: 'relative', minHeight: 0, overflow: 'hidden' }}>
+                                    <Suspense fallback={<div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--colors-textMuted)' }}>Loading Live Coding...</div>}>
                                         <LiveCodingWorkspace
                                             onClose={() => setCommunityTab('chat')}
                                             onSendToChat={(codeSnippet) => {
@@ -8307,7 +8326,11 @@ export default function Dashboard() {
                                     </Suspense>
                                 </div>
                             ) : (
-                                <Suspense fallback={null}><EventsView type={communityTab} /></Suspense>
+                                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', position: 'relative', minHeight: 0, overflow: 'hidden' }}>
+                                    <Suspense fallback={<div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--colors-textMuted)' }}>Loading {communityTab}...</div>}>
+                                        <EventsView type={communityTab} />
+                                    </Suspense>
+                                </div>
                             )}
                         </div>
                 ) : (
@@ -9534,7 +9557,7 @@ export default function Dashboard() {
 
             {/* Create Conversation Modal */}
             {isModalOpen && (
-                <ModalOverlay onClick={() => setIsModalOpen(false)}>
+                <ModalOverlay onClick={() => { if (!isCreatingConversation) setIsModalOpen(false); }}>
                     <ModalContent onClick={e => e.stopPropagation()} style={{ 
                         gap: isMobileViewport ? '16px' : '24px', 
                         padding: isMobileViewport ? '20px 16px' : '32px', 
@@ -9941,27 +9964,39 @@ export default function Dashboard() {
                             variant="primary"
                             fullWidth
                             onClick={handleCreateConversation}
-                            disabled={convType === 'community' ? !convName.trim() : (selectedUsers.length === 0 || (convType === 'group' && !convName.trim()))}
+                            disabled={isCreatingConversation || (convType === 'community' ? !convName.trim() : (selectedUsers.length === 0 || (convType === 'group' && !convName.trim())))}
                             style={{ 
                                 padding: '16px', 
                                 borderRadius: '16px', 
                                 fontSize: '1.05rem', 
                                 fontWeight: '700', 
                                 marginTop: '4px',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                gap: '10px',
                                 backgroundColor: (convType === 'community' ? convName.trim() : (selectedUsers.length > 0 && (convType === 'direct' || convName.trim()))) ? 'var(--colors-accent)' : 'var(--colors-bg)',
                                 color: (convType === 'community' ? convName.trim() : (selectedUsers.length > 0 && (convType === 'direct' || convName.trim()))) ? '#ffffff' : 'var(--colors-textMuted)',
                                 border: (convType === 'community' ? convName.trim() : (selectedUsers.length > 0 && (convType === 'direct' || convName.trim()))) ? 'none' : '1px solid var(--colors-border)',
-                                cursor: (convType === 'community' ? !convName.trim() : (selectedUsers.length === 0 || (convType === 'group' && !convName.trim()))) ? 'not-allowed' : 'pointer',
+                                cursor: isCreatingConversation ? 'wait' : ((convType === 'community' ? !convName.trim() : (selectedUsers.length === 0 || (convType === 'group' && !convName.trim()))) ? 'not-allowed' : 'pointer'),
+                                opacity: isCreatingConversation ? 0.85 : 1,
                                 transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
                                 boxShadow: (convType === 'community' ? convName.trim() : (selectedUsers.length > 0 && (convType === 'direct' || convName.trim()))) ? '0 8px 25px -5px rgba(6, 182, 212, 0.5)' : 'none',
-                                transform: (convType === 'community' ? convName.trim() : (selectedUsers.length > 0 && (convType === 'direct' || convName.trim()))) ? 'translateY(-2px)' : 'none'
+                                transform: (!isCreatingConversation && (convType === 'community' ? convName.trim() : (selectedUsers.length > 0 && (convType === 'direct' || convName.trim())))) ? 'translateY(-2px)' : 'none'
                             }}
-                            onMouseEnter={(e) => { if (convType === 'community' ? convName.trim() : (selectedUsers.length > 0 && (convType === 'direct' || convName.trim()))) { e.currentTarget.style.backgroundColor = 'var(--colors-accentHover)'; e.currentTarget.style.transform = 'translateY(-3px)'; e.currentTarget.style.boxShadow = '0 12px 30px -5px rgba(6, 182, 212, 0.6)'; } }}
-                            onMouseLeave={(e) => { if (convType === 'community' ? convName.trim() : (selectedUsers.length > 0 && (convType === 'direct' || convName.trim()))) { e.currentTarget.style.backgroundColor = 'var(--colors-accent)'; e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 8px 25px -5px rgba(6, 182, 212, 0.5)'; } }}
-                            onMouseDown={(e) => { if (convType === 'community' ? convName.trim() : (selectedUsers.length > 0 && (convType === 'direct' || convName.trim()))) { e.currentTarget.style.transform = 'translateY(1px)'; e.currentTarget.style.boxShadow = '0 4px 15px -5px rgba(6, 182, 212, 0.4)'; } }}
-                            onMouseUp={(e) => { if (convType === 'community' ? convName.trim() : (selectedUsers.length > 0 && (convType === 'direct' || convName.trim()))) { e.currentTarget.style.transform = 'translateY(-3px)'; e.currentTarget.style.boxShadow = '0 12px 30px -5px rgba(6, 182, 212, 0.6)'; } }}
+                            onMouseEnter={(e) => { if (!isCreatingConversation && (convType === 'community' ? convName.trim() : (selectedUsers.length > 0 && (convType === 'direct' || convName.trim())))) { e.currentTarget.style.backgroundColor = 'var(--colors-accentHover)'; e.currentTarget.style.transform = 'translateY(-3px)'; e.currentTarget.style.boxShadow = '0 12px 30px -5px rgba(6, 182, 212, 0.6)'; } }}
+                            onMouseLeave={(e) => { if (!isCreatingConversation && (convType === 'community' ? convName.trim() : (selectedUsers.length > 0 && (convType === 'direct' || convName.trim())))) { e.currentTarget.style.backgroundColor = 'var(--colors-accent)'; e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 8px 25px -5px rgba(6, 182, 212, 0.5)'; } }}
+                            onMouseDown={(e) => { if (!isCreatingConversation && (convType === 'community' ? convName.trim() : (selectedUsers.length > 0 && (convType === 'direct' || convName.trim())))) { e.currentTarget.style.transform = 'translateY(1px)'; e.currentTarget.style.boxShadow = '0 4px 15px -5px rgba(6, 182, 212, 0.4)'; } }}
+                            onMouseUp={(e) => { if (!isCreatingConversation && (convType === 'community' ? convName.trim() : (selectedUsers.length > 0 && (convType === 'direct' || convName.trim())))) { e.currentTarget.style.transform = 'translateY(-3px)'; e.currentTarget.style.boxShadow = '0 12px 30px -5px rgba(6, 182, 212, 0.6)'; } }}
                         >
-                            {convType === 'community' ? 'Create Community' : (convType === 'group' ? 'Start Group Chat' : 'Start Direct Chat')}
+                            {isCreatingConversation ? (
+                                <>
+                                    <div style={{ width: '18px', height: '18px', border: '2.5px solid #ffffff', borderTop: '2.5px solid transparent', borderRadius: '50%', animation: 'spin 0.8s linear infinite', flexShrink: 0 }} />
+                                    <span>{convType === 'community' ? 'Creating Community...' : (convType === 'group' ? 'Creating Group...' : 'Starting Chat...')}</span>
+                                </>
+                            ) : (
+                                convType === 'community' ? 'Create Community' : (convType === 'group' ? 'Start Group Chat' : 'Start Direct Chat')
+                            )}
                         </Button>
                     </ModalContent>
                 </ModalOverlay>
@@ -10308,10 +10343,6 @@ export default function Dashboard() {
                     setActiveConversationId(convId);
                 }}
                 onOpenPairCoding={() => {
-                    if (isMobileViewport) {
-                        showToast('Live coding workspace is optimized for desktop.');
-                        return;
-                    }
                     setPairIdeInitialCode('');
                     setPairIdeInitialLang('javascript');
                     setIsLiveCodingOpen(true);

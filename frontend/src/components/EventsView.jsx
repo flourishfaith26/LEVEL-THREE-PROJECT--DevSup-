@@ -281,16 +281,18 @@ export default function EventsView({ type }) {
     const [hostDays, setHostDays] = useState('7');
 
     const handleSelectCard = (item) => {
-        if (isHackathon) {
-            setSelectedHackathon(item);
-            setArenaTab('submit');
-            setHasSubmitted(false);
-            setProjectName('');
-            setGithubUrl('');
-            setDemoUrl('');
-            setTechStack('');
-            setProjectDesc('');
-        }
+        setSelectedHackathon({
+            ...item,
+            prompt: item.prompt || item.desc,
+            leaderboard: Array.isArray(item.leaderboard) ? item.leaderboard : []
+        });
+        setArenaTab('submit');
+        setHasSubmitted(false);
+        setProjectName('');
+        setGithubUrl('');
+        setDemoUrl('');
+        setTechStack('');
+        setProjectDesc('');
     };
 
     const handleSubmitProject = (e) => {

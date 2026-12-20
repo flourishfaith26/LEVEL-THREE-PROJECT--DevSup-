@@ -26,8 +26,13 @@ export function AuthProvider({ children }) {
         }
     });
 
-    const isAuthenticated = Boolean(nativeToken) || auth0.isAuthenticated;
-    const isLoading = !nativeToken && auth0.isLoading;
+    let hasStoredNativeToken = false;
+    try {
+        hasStoredNativeToken = Boolean(localStorage.getItem('devsup_token'));
+    } catch {}
+    const effectiveNativeToken = nativeToken || (hasStoredNativeToken ? localStorage.getItem('devsup_token') : null);
+    const isAuthenticated = Boolean(effectiveNativeToken) || auth0.isAuthenticated;
+    const isLoading = !effectiveNativeToken && auth0.isLoading;
 
     const user = nativeUser ? {
         sub: nativeUser.auth0Id || `devsup|${nativeUser._id}`,

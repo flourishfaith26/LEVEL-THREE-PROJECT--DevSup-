@@ -268,7 +268,9 @@ function AppRoutes() {
         />
         <Route 
           path="/dashboard" 
-          element={isAuthenticated ? (
+          element={isLoading ? (
+            <DevSupPumpLoader size={36} />
+          ) : isAuthenticated ? (
             <ErrorBoundary>
               <Dashboard />
             </ErrorBoundary>
@@ -276,7 +278,9 @@ function AppRoutes() {
         />
         <Route 
           path="/setup" 
-          element={isAuthenticated ? <ProfileSetup /> : <Navigate to="/" replace />} 
+          element={isLoading ? (
+            <DevSupPumpLoader size={36} />
+          ) : isAuthenticated ? <ProfileSetup /> : <Navigate to="/" replace />} 
         />
         <Route 
           path="/join/:inviteCode" 
