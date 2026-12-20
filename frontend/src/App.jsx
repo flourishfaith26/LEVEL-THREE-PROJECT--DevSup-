@@ -170,6 +170,8 @@ const Auth0ProviderWithNavigate = ({ children }) => {
         audience: "https://devsup-api"
       }}
       cacheLocation="localstorage"
+      useRefreshTokens={true}
+      useRefreshTokensFallback={true}
       onRedirectCallback={onRedirectCallback}
     >
       <AuthProvider>
@@ -184,11 +186,60 @@ function AppRoutes() {
   const { isAuthenticated, isLoading, error } = useAuth();
   const location = useLocation();
 
+  useEffect(() => {
+    if (error) {
+      const msg = (error.message || '').toLowerCase();
+      const params = new URLSearchParams(window.location.search);
+      const hasStaleAuthParams = params.has('code') || params.has('state') || params.has('error');
+      if (hasStaleAuthParams && (msg.includes('invalid state') || msg.includes('state'))) {
+        // Clear stale OAuth callback params & reload cleanly to /login on mobile
+        try {
+          Object.keys(sessionStorage).forEach((k) => {
+            if (k.startsWith('a0.spajs.txs')) sessionStorage.removeItem(k);
+          });
+        } catch {}
+        window.location.replace('/login');
+      }
+    }
+  }, [error]);
+
+  const handleAuthReset = () => {
+    try {
+      Object.keys(sessionStorage).forEach((k) => {
+        if (k.startsWith('a0.spajs.txs')) sessionStorage.removeItem(k);
+      });
+    } catch {}
+    window.location.replace('/login');
+  };
+
   if (error) {
+    const msg = (error.message || '').toLowerCase();
+    const params = new URLSearchParams(window.location.search);
+    if ((params.has('code') || params.has('state') || params.has('error')) && msg.includes('invalid state')) {
+      return <DevSupPumpLoader size={36} />;
+    }
+
     return (
-      <LoadingContainer style={{ color: '#EF4444', flexDirection: 'column', textAlign: 'center', padding: '20px' }}>
-        <div>Authentication Error</div>
-        <div style={{ fontSize: '1rem', marginTop: '10px', color: '#94A3B8' }}>{error.message}</div>
+      <LoadingContainer style={{ color: '#EF4444', flexDirection: 'column', textAlign: 'center', padding: '24px', gap: '14px' }}>
+        <div style={{ fontSize: '1.15rem', fontWeight: '700' }}>Authentication Error</div>
+        <div style={{ fontSize: '0.95rem', color: '#94A3B8', maxWidth: '360px' }}>{error.message}</div>
+        <button
+          type="button"
+          onClick={handleAuthReset}
+          style={{
+            marginTop: '8px',
+            padding: '10px 22px',
+            borderRadius: '10px',
+            border: 'none',
+            backgroundColor: '#06B6D4',
+            color: '#fff',
+            fontSize: '0.92rem',
+            fontWeight: '600',
+            cursor: 'pointer'
+          }}
+        >
+          Back to Login
+        </button>
       </LoadingContainer>
     );
   }

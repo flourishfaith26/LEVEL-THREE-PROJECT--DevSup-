@@ -348,7 +348,7 @@ export const AccountPane = ({ onBack, settings, updateSetting, currentUser, onDe
                         <IconWrapper><Shield size={20}/></IconWrapper>
                         <SettingText>
                             <SettingLabel>Security notifications</SettingLabel>
-                            <SettingDescription>Show security notifications on this computer.</SettingDescription>
+                            <SettingDescription>Show security notifications on this device.</SettingDescription>
                         </SettingText>
                         <Toggle 
                             checked={settings.securityNotifications} 

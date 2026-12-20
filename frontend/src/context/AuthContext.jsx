@@ -111,7 +111,7 @@ export function AuthProvider({ children }) {
     const value = {
         isAuthenticated,
         isLoading,
-        error: auth0.error,
+        error: nativeToken ? null : auth0.error,
         user,
         nativeUser,
         nativeToken,
