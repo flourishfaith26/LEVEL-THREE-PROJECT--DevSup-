@@ -619,13 +619,24 @@ const CallOverlay = ({
     handleEndCallRef.current = handleEndCall;
 
     const getMedia = useCallback(async () => {
+        const isMobile = typeof window !== 'undefined' && window.innerWidth <= 768;
+        const videoConstraints = callConfig?.callType === 'video'
+            ? (isMobile
+                ? {
+                    width: { ideal: 720 },
+                    height: { ideal: 960 },
+                    frameRate: { ideal: 30, max: 30 },
+                    facingMode: 'user'
+                }
+                : {
+                    width: { ideal: 1280, min: 640 },
+                    height: { ideal: 720, min: 480 },
+                    frameRate: { ideal: 30, max: 30 },
+                    facingMode: 'user'
+                })
+            : false;
         const stream = await navigator.mediaDevices.getUserMedia({
-            video: callConfig?.callType === 'video' ? {
-                width: { ideal: 1280, min: 640 },
-                height: { ideal: 720, min: 480 },
-                frameRate: { ideal: 30, max: 30 },
-                facingMode: 'user'
-            } : false,
+            video: videoConstraints,
             audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
         });
         localStream.current = stream;
@@ -1417,7 +1428,7 @@ const CallOverlay = ({
                                                 width: '100%',
                                                 maxWidth: totalParticipants <= 2 ? '560px' : '420px',
                                                 aspectRatio: '4 / 3',
-                                                backgroundColor: '#111b21',
+                                                backgroundColor: '#080f15',
                                                 borderRadius: '16px',
                                                 overflow: 'hidden',
                                                 border: '1.5px solid rgba(0, 229, 255, 0.45)',
@@ -1434,7 +1445,7 @@ const CallOverlay = ({
                                                 style={{
                                                     width: '100%',
                                                     height: '100%',
-                                                    objectFit: 'cover',
+                                                    objectFit: 'contain',
                                                     transform: 'scaleX(-1)',
                                                     display: isVideoOff ? 'none' : 'block'
                                                 }}
@@ -1500,7 +1511,7 @@ const CallOverlay = ({
                                                         width: '100%',
                                                         maxWidth: totalParticipants <= 2 ? '560px' : '420px',
                                                         aspectRatio: '4 / 3',
-                                                        backgroundColor: '#111b21',
+                                                        backgroundColor: '#080f15',
                                                         borderRadius: '16px',
                                                         overflow: 'hidden',
                                                         border: '1.5px solid rgba(255, 255, 255, 0.12)',
@@ -1521,7 +1532,7 @@ const CallOverlay = ({
                                                         style={{
                                                             width: '100%',
                                                             height: '100%',
-                                                            objectFit: 'cover',
+                                                            objectFit: 'contain',
                                                             display: peer.isVideo ? 'block' : 'none'
                                                         }}
                                                     />
@@ -1825,7 +1836,7 @@ const CallOverlay = ({
                     <ControlButton onClick={() => { setIsAddingPerson(true); setAddPersonSearchQuery(''); }} title="Add Person">
                         <UserPlus size={22} />
                     </ControlButton>
-                    <ControlButton variant="danger" onClick={() => handleEndCall(true)} title="End Call">
+                    <ControlButton variant="danger" onClick={(e) => { e.stopPropagation(); handleEndCall(true); }} title="End Call">
                         <PhoneOff size={22} />
                     </ControlButton>
                 </ControlsBar>
