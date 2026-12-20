@@ -547,69 +547,73 @@ const CallOverlay = ({
     const handleEndCall = useCallback((emitEvent = true) => {
         clearInterval(timerRef.current);
         if (ringTimeoutRef.current) clearTimeout(ringTimeoutRef.current);
-        if (socket && callConfig) {
-            const isGroup = !!(upgradedToGroupRef.current || callConfig.isGroupCall || callConfig.callerData?.isGroupCall || activeConversation?.type === 'group');
-            const convId = activeConversation?._id || callConfig.conversationId || callConfig.callerData?.conversationId;
-            if (isGroup) {
-                socket.emit('leave_group_call', { conversationId: convId });
-                groupPeersRef.current.forEach(peerEntry => {
-                    try { peerEntry.pc?.close(); } catch (e) {}
-                });
-                groupPeersRef.current.clear();
-                setGroupParticipants([]);
-            }
-            const otherUserId = isGroup ? null : (getOtherParticipantId() || callConfig.targetUserId);
-            const callerId = callConfig.isReceiving ? (callConfig.callerData?.from || otherUserId) : mongoUserId;
-            const receiverId = callConfig.isReceiving ? mongoUserId : otherUserId;
-            
-            // Log direct call only once per session and only if initiating the end/reject action (not when receiving call_ended)
-            // Group calls are automatically logged by backend's leave_group_call when participants leave
-            if (emitEvent && !isGroup && receiverId && !hasLoggedCallRef.current) {
-                hasLoggedCallRef.current = true;
-                socket.emit('log_call', {
-                    callerId,
-                    receiverId,
-                    conversationId: convId,
-                    type: (callConfig.callType === 'video') ? 'video' : 'audio',
-                    status: callAcceptedRef.current ? 'completed' : 'missed',
-                    callSessionId: callSessionIdRef.current,
-                    duration: callDurationRef.current || callDuration || 0
-                });
-            }
-        }
-        if (emitEvent && socket && callConfig && !isGroup) {
-            const otherUserId = callConfig.isReceiving
-                ? (callConfig.callerData?.from ? String(callConfig.callerData.from) : null)
-                : (getOtherParticipantId() || callConfig.targetUserId);
-            const convId = activeConversation?._id || callConfig.conversationId || callConfig.callerData?.conversationId;
-            if (otherUserId) {
-                if (!callAcceptedRef.current && callConfig.isReceiving) {
-                    socket.emit('reject_call', { to: otherUserId, conversationId: convId });
-                } else {
-                    socket.emit('end_call', { to: otherUserId, conversationId: convId });
+        const isGroup = !!(upgradedToGroupRef.current || callConfig?.isGroupCall || callConfig?.callerData?.isGroupCall || activeConversation?.type === 'group');
+        const convId = activeConversation?._id || callConfig?.conversationId || callConfig?.callerData?.conversationId;
+        try {
+            if (socket && callConfig) {
+                if (isGroup) {
+                    socket.emit('leave_group_call', { conversationId: convId });
+                    groupPeersRef.current.forEach(peerEntry => {
+                        try { peerEntry.pc?.close(); } catch (e) {}
+                    });
+                    groupPeersRef.current.clear();
+                    setGroupParticipants([]);
+                }
+                const otherUserId = isGroup ? null : (getOtherParticipantId() || callConfig.targetUserId);
+                const callerId = callConfig.isReceiving ? (callConfig.callerData?.from || otherUserId) : mongoUserId;
+                const receiverId = callConfig.isReceiving ? mongoUserId : otherUserId;
+                
+                // Log direct call only once per session and only if initiating the end/reject action (not when receiving call_ended)
+                // Group calls are automatically logged by backend's leave_group_call when participants leave
+                if (emitEvent && !isGroup && receiverId && !hasLoggedCallRef.current) {
+                    hasLoggedCallRef.current = true;
+                    socket.emit('log_call', {
+                        callerId,
+                        receiverId,
+                        conversationId: convId,
+                        type: (callConfig.callType === 'video') ? 'video' : 'audio',
+                        status: callAcceptedRef.current ? 'completed' : 'missed',
+                        callSessionId: callSessionIdRef.current,
+                        duration: callDurationRef.current || callDuration || 0
+                    });
                 }
             }
+            if (emitEvent && socket && callConfig && !isGroup) {
+                const otherUserId = callConfig.isReceiving
+                    ? (callConfig.callerData?.from ? String(callConfig.callerData.from) : null)
+                    : (getOtherParticipantId() || callConfig.targetUserId);
+                if (otherUserId) {
+                    if (!callAcceptedRef.current && callConfig.isReceiving) {
+                        socket.emit('reject_call', { to: otherUserId, conversationId: convId });
+                    } else {
+                        socket.emit('end_call', { to: otherUserId, conversationId: convId });
+                    }
+                }
+            }
+        } catch (err) {
+            console.error('Error during call cleanup:', err);
+        } finally {
+            // Stop ringtone & media tracks
+            try { ringtoneRef.current?.stop?.(); } catch (e) {}
+            try { ringtoneRef.current?.pause?.(); } catch (e) {}
+            ringtoneRef.current = null;
+            try { localStream.current?.getTracks().forEach(t => t.stop()); } catch (e) {}
+            localStream.current = null;
+            remoteStream.current = null;
+            try { peerConnection.current?.close(); } catch (e) {}
+            peerConnection.current = null;
+            callAcceptedRef.current = false;
+            pendingCandidates.current = [];
+            setCallAccepted(false);
+            setIsAnswering(false);
+            setIsVideoOff(callConfig?.callType === 'audio');
+            setRemoteVideoActive(false);
+            setCallDuration(0);
+            setUpgradedToGroup(false);
+            upgradedToGroupRef.current = false;
+            setInvitedParticipantIds([]);
+            onEndCall();
         }
-        // Stop ringtone
-        ringtoneRef.current?.stop?.();
-        ringtoneRef.current?.pause?.();
-        ringtoneRef.current = null;
-        localStream.current?.getTracks().forEach(t => t.stop());
-        localStream.current = null;
-        remoteStream.current = null;
-        peerConnection.current?.close();
-        peerConnection.current = null;
-        callAcceptedRef.current = false;
-        pendingCandidates.current = [];
-        setCallAccepted(false);
-        setIsAnswering(false);
-        setIsVideoOff(callConfig?.callType === 'audio');
-        setRemoteVideoActive(false);
-        setCallDuration(0);
-        setUpgradedToGroup(false);
-        upgradedToGroupRef.current = false;
-        setInvitedParticipantIds([]);
-        onEndCall();
     }, [socket, callConfig, activeConversation, mongoUserId, onEndCall, getOtherParticipantId]);
 
     handleEndCallRef.current = handleEndCall;
