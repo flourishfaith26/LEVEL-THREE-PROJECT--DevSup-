@@ -23,6 +23,10 @@ const conversationSchema = new mongoose.Schema({
     type: Boolean,
     default: false
   },
+  onlyAdminsCanMessage: {
+    type: Boolean,
+    default: false
+  },
   avatarUrl: {
     type: String,
     default: ''

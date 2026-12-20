@@ -150,13 +150,17 @@ export const sendMessageHttp = async (req, res) => {
       }
     }
 
-    // In communities (WhatsApp channels model), only community creator/admins can post updates
-    if (conv.groupType === 'community') {
+    // In communities or admin-only groups (WhatsApp model), only admins/creator can send messages
+    if (conv.groupType === 'community' || conv.onlyAdminsCanMessage) {
       const senderStr = String(currentUser._id);
       const isAdmin = (Array.isArray(conv.admins) && conv.admins.some(a => String(a._id || a) === senderStr)) ||
         (Array.isArray(conv.participants) && conv.participants.length > 0 && String(conv.participants[0]?._id || conv.participants[0]) === senderStr);
       if (!isAdmin) {
-        return res.status(403).json({ message: 'Only the creator of this community can post updates.' });
+        return res.status(403).json({
+          message: conv.groupType === 'community'
+            ? 'Only community admins can post updates.'
+            : 'Only group admins can send messages in this group.'
+        });
       }
     }
 

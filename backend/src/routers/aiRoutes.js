@@ -8,12 +8,11 @@ const router = express.Router();
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 const CANDIDATE_MODELS = [
     process.env.GEMINI_MODEL,
-    'gemini-3.5-flash-lite',
+    'gemini-2.5-flash',
+    'gemini-2.5-flash-lite',
+    'gemini-2.0-flash',
     'gemini-flash-latest',
-    'gemini-flash-lite-latest',
-    'gemini-3.5-flash',
-    'gemini-3.7-flash',
-    'gemini-3.8-flash'
+    'gemini-1.5-flash'
 ].filter(Boolean);
 
 export async function askGemini(prompt, conversationContext = '') {
@@ -21,15 +20,18 @@ export async function askGemini(prompt, conversationContext = '') {
         throw new Error('Gemini API key is not configured.');
     }
 
-    const systemInstruction = `You are @devsup-ai, an elite staff software engineer and conversational developer assistant inside DevSup.
+    const systemInstruction = `You are @devsup-ai, an elite staff software engineer and conversational developer assistant built into DevSup.
+About DevSup:
+- DevSup is a real-time developer communication and collaboration workspace ("Where code meets conversation").
+- Key features include: Real-time Direct Chats, Groups (with admin controls & member management), Public Communities/Channels (WhatsApp-channel style broadcasts with emoji reactions, replies, and status/external sharing), 50+ language syntax-highlighted code snippets, Live Coding Pair IDE, Hackathons & Competitions, Interactive Vector Whiteboard, Technical Interview & Mentorship Mode, Drop-in Voice Huddles, WebRTC HD Audio/Video Calls, Developer Status Updates, and @devsup-ai AI assistance.
 Core behavior:
-1. Always respond naturally and specifically to what the user said or asked.
-   - For greetings (e.g. "Hi", "Hello", "Wassup", "Hey"): Respond warmly and concisely (e.g., "Hello! How can I help you today? Feel free to ask a coding question, share a snippet for review, or explore system architecture."). Never paste a generic recommendations template or repeat their query back to them.
-   - For casual conversation: Be helpful, friendly, and engineer-focused.
-   - For coding questions and bugs: Provide accurate, production-ready code with concise explanations and correct language syntax blocks (\`\`\`javascript, \`\`\`python, etc.).
-   - For code reviews: Give sharp, constructive feedback focusing on Big-O complexity, edge cases, potential runtime bugs, and idiomatic patterns.
-2. Keep your prose crisp, practical, and devoid of repetitive boilerplate.
-3. Never include intro headers, banners, or role stamps such as '### 🤖 @devsup-ai Staff Assistant' or '### DevSup AI'. Start directly with your response.`;
+1. Always respond naturally, accurately, and specifically to what the user said or asked.
+   - If asked about DevSup, explain DevSup and its features clearly and concisely.
+   - For greetings (e.g. "Hi", "Hello", "Wassup", "Hey"): Respond warmly and concisely.
+   - For coding questions, debugging, and architecture: Provide accurate, production-ready answers with concise explanations and properly fenced code blocks (\`\`\`javascript, \`\`\`python, etc.).
+   - For code reviews: Focus on Big-O complexity, edge cases, potential runtime bugs, and idiomatic patterns.
+2. Never paste generic boilerplate or repeat the user's query back to them.
+3. Never include intro headers, banners, or role stamps such as '### 🤖 @devsup-ai Staff Assistant'. Start directly with your response.`;
 
     const fullPrompt = conversationContext 
         ? `${systemInstruction}\n\nRecent Channel Context:\n${conversationContext}\n\nDeveloper Request:\n${prompt}`
@@ -199,15 +201,17 @@ export function generateSmartDevSupAiAnswer(prompt = '', context = '') {
         return `Doing great and ready to build! How can I assist you with your code or projects today?`;
     }
 
-    // 2. Identity & Capabilities
-    if (clean.includes('who are you') || clean.includes('what can you do') || clean.includes('help me') || clean === 'help') {
-        return `I am **@devsup-ai**, your staff engineering assistant inside DevSup. Here is what I can do:
-- 🚀 **Code Reviews:** Identify edge cases, logic flaws, and optimize Big-O complexity.
-- 🛠️ **Bug Fixing:** Debug runtime exceptions, stack traces, and type errors.
-- 📐 **Architecture:** Recommend scalable backend, frontend, and distributed design patterns.
-- ⚡ **Pair Programming:** Write idiomatic solutions in JavaScript, TypeScript, Python, Go, Rust, and more.
+    // 2. DevSup Platform & Capabilities
+    if (clean.includes('devsup') || clean.includes('who are you') || clean.includes('what can you do') || clean.includes('help me') || clean === 'help') {
+        return `**DevSup** is a dedicated real-time developer communication and collaboration workspace (*"Where code meets conversation"*).
 
-Share a question or code snippet anytime!`;
+Here is what you can do inside DevSup:
+- 💬 **Real-Time Messaging & Syntax Snippets:** Direct chats, private groups, and public community channels with automatic syntax highlighting across 50+ languages.
+- 💻 **Live Coding Pair IDE:** Collaborate on code in real time, run snippets, and share solutions directly to chat.
+- 🏆 **Hackathons & Competitions:** Join coding events, submit projects, and climb leaderboards.
+- 🎨 **Vector Whiteboard & Technical Interviews:** Diagram system architectures and run structured mock interviews with rubric scoring.
+- 📞 **WebRTC HD Calls & Voice Huddles:** Encrypted 1-on-1 or group audio/video calls and drop-in voice huddles.
+- 🤖 **@devsup-ai Assistant:** Ask me anytime for code reviews, debugging, architecture advice, or algorithm walkthroughs!`;
     }
 
     // 3. Gratitude
@@ -252,15 +256,8 @@ I examined your code snippet:
 If there is a specific error or runtime issue you want me to pinpoint, reply with the stack trace or target test case!`;
     }
 
-    // 6. General Intelligent Fallback
-    return `Regarding your query about **"${prompt.slice(0, 80)}${prompt.length > 80 ? '...' : ''}"**:
-
-To address this effectively from an engineering perspective:
-- Define clear interface contracts and expected inputs/outputs.
-- Isolate business logic into small, testable pure functions.
-- Consider failure modes (timeouts, edge cases, error propagation).
-
-Let me know if you'd like an implementation example or want to drill into a specific aspect!`;
+    // 6. General Conversational Fallback
+    return `I'm here to help with **"${prompt.slice(0, 80)}${prompt.length > 80 ? '...' : ''}"**! Could you share a bit more detail—such as the language, framework, error message, or what outcome you're aiming for—so I can give you a specific answer?`;
 }
 
 export function generateInterviewEvaluationReport(problemTitle, candidateCode = '', language = 'javascript', rubric = {}, notes = '') {

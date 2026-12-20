@@ -4,6 +4,7 @@ import {
     createConversation, 
     updateConversation, 
     addMembersToConversation,
+    updateConversationAdmin,
     getPublicCommunities,
     getOrCreateInviteCode,
     getInviteMetadata,
@@ -24,5 +25,6 @@ router.post('/', requireAuth, createConversation);
 router.post('/:id/invite-link', requireAuth, getOrCreateInviteCode);
 router.put('/:id', requireAuth, updateConversation);
 router.post('/:id/members', requireAuth, addMembersToConversation);
+router.post('/:id/admins', requireAuth, updateConversationAdmin);
 
 export default router;

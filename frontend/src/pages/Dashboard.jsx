@@ -3825,7 +3825,9 @@ export default function Dashboard() {
         if (e && e.preventDefault) e.preventDefault();
         if (isSendingMessageRef.current) return;
         if (isChannelSubscriberOnly) {
-            showToast('Only the community creator can post updates in this channel.');
+            showToast(activeConversation?.groupType === 'community'
+                ? 'Only community admins can post updates in this channel.'
+                : 'Only group admins can send messages in this group.');
             return;
         }
         const text = messageInput.trim();
@@ -4666,11 +4668,11 @@ export default function Dashboard() {
         currentUserData?.blockedUsers?.some(u => String(u._id || u) === String(directChatPartner._id || directChatPartner))
     );
     const isCommunityChannel = activeConversation?.type === 'group' && activeConversation?.groupType === 'community';
-    const isCommunityAdmin = isCommunityChannel && (
+    const isGroupOrCommunityAdmin = activeConversation?.type === 'group' && (
         (Array.isArray(activeConversation?.admins) && activeConversation.admins.some(a => String(a?._id || a) === String(mongoUserId))) ||
         (Array.isArray(activeConversation?.participants) && activeConversation.participants.length > 0 && String(activeConversation.participants[0]?._id || activeConversation.participants[0]) === String(mongoUserId))
     );
-    const isChannelSubscriberOnly = isCommunityChannel && !isCommunityAdmin;
+    const isChannelSubscriberOnly = activeConversation?.type === 'group' && (isCommunityChannel || !!activeConversation?.onlyAdminsCanMessage) && !isGroupOrCommunityAdmin;
     const isSelectingCurrentMessages = isSelectingMessages && messageSelectionConversationId === activeConversationId;
     const showChatArea = !!activeConversationId || (activeTab === 'settings' && !!activeSettingTab) || isLiveCodingOpen;
 
@@ -5014,6 +5016,15 @@ export default function Dashboard() {
                 if (memberNames.length === 1) return `${actorLabel} added ${memberNames[0]}`;
                 if (memberNames.length === 2) return `${actorLabel} added ${memberNames[0]} and ${memberNames[1]}`;
                 return `${actorLabel} added ${memberNames.slice(0, -1).join(', ')} and ${memberNames[memberNames.length - 1]}`;
+            }
+            if (eventType === 'ADMIN_UPDATED') {
+                const isMe = data.actorId && currentUserId && String(data.actorId) === String(currentUserId);
+                const actorLabel = isMe ? 'You' : (data.actorName || 'An admin');
+                const targetIsMe = data.targetId && currentUserId && String(data.targetId) === String(currentUserId);
+                const targetLabel = targetIsMe ? 'you' : (data.targetName || 'a member');
+                return data.action === 'remove'
+                    ? `${actorLabel} removed ${targetLabel} as admin`
+                    : `${actorLabel} made ${targetLabel} an admin`;
             }
         } catch (e) {}
         return 'Group updated';
@@ -8172,7 +8183,11 @@ export default function Dashboard() {
                                                     textAlign: 'center'
                                                 }}>
                                                     <Lock size={18} color="var(--colors-accent)" />
-                                                    <span>Only the creator of this community can post updates. You can react and share posts.</span>
+                                                    <span>
+                                                        {isCommunityChannel
+                                                            ? 'Only community admins can post updates. You can react and share posts.'
+                                                            : 'Only group admins can send messages in this group.'}
+                                                    </span>
                                                 </div>
                                             ) : (
                                                 <>
@@ -9088,52 +9103,99 @@ export default function Dashboard() {
                             </>
                         )}
 
-                        {activeConversation.type === 'group' && (
-                            activeConversation.admins?.some(a => (a._id || a).toString() === mongoUserId) ||
-                            (!activeConversation.admins?.length && activeConversation.participants?.[0]?._id === mongoUserId)
-                        ) && (
+                        {activeConversation.type === 'group' && isGroupOrCommunityAdmin && (
                             <>
                                 <div style={{ padding: '24px 16px', backgroundColor: 'var(--colors-surface)', display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                                    <div style={{ color: 'var(--colors-accent)', fontSize: '0.9rem', fontWeight: 'bold', textTransform: 'uppercase' }}>Group Settings</div>
-                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                                        <div style={{ display: 'flex', flexDirection: 'column' }}>
-                                            <span style={{ fontSize: '1rem', color: 'var(--colors-textMain)' }}>Allow Members to Add Others</span>
-                                            <span style={{ fontSize: '0.8rem', color: 'var(--colors-textMuted)' }}>If disabled, only admins can add new members.</span>
-                                        </div>
-                                        <div 
-                                            style={{ width: '40px', height: '24px', borderRadius: '12px', backgroundColor: activeConversation.allowAnyMemberToAdd ? 'var(--colors-accent)' : 'var(--colors-border)', position: 'relative', cursor: 'pointer', transition: 'background-color 0.2s' }}
-                                            onClick={async () => {
-                                                const nextVal = !activeConversation.allowAnyMemberToAdd;
-                                                setActiveConversation(prev => ({ ...prev, allowAnyMemberToAdd: nextVal }));
-                                                setConversations(prev => prev.map(c => c._id === activeConversation._id ? { ...c, allowAnyMemberToAdd: nextVal } : c));
-                                                try {
-                                                    const token = await getAccessTokenSilently();
-                                                    const res = await fetch(`${BACKEND_URL}/api/conversations/${activeConversation._id}`, {
-                                                        method: 'PUT',
-                                                        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-                                                        body: JSON.stringify({ allowAnyMemberToAdd: nextVal })
-                                                    });
-                                                    if (res.ok) {
-                                                        const updated = await res.json();
-                                                        setActiveConversation(prev => ({ ...prev, ...updated }));
-                                                        setConversations(prev => prev.map(c => c._id === updated._id ? { ...c, ...updated } : c));
-                                                        showToast(nextVal ? 'Members can now add others to this group' : 'Only admins can add members to this group');
-                                                    } else {
-                                                        setActiveConversation(prev => ({ ...prev, allowAnyMemberToAdd: !nextVal }));
-                                                        setConversations(prev => prev.map(c => c._id === activeConversation._id ? { ...c, allowAnyMemberToAdd: !nextVal } : c));
-                                                        showToast('Failed to update group setting. Ensure you are an admin.');
-                                                    }
-                                                } catch (e) {
-                                                    console.error('Failed to update group settings', e);
-                                                    setActiveConversation(prev => ({ ...prev, allowAnyMemberToAdd: !nextVal }));
-                                                    setConversations(prev => prev.map(c => c._id === activeConversation._id ? { ...c, allowAnyMemberToAdd: !nextVal } : c));
-                                                    showToast('Network error updating group settings');
-                                                }
-                                            }}
-                                        >
-                                            <div style={{ width: '20px', height: '20px', borderRadius: '50%', backgroundColor: 'white', position: 'absolute', top: '2px', left: activeConversation.allowAnyMemberToAdd ? '18px' : '2px', transition: 'left 0.2s' }} />
-                                        </div>
+                                    <div style={{ color: 'var(--colors-accent)', fontSize: '0.9rem', fontWeight: 'bold', textTransform: 'uppercase' }}>
+                                        {isCommunityChannel ? 'Community Settings' : 'Group Settings'}
                                     </div>
+                                    {!isCommunityChannel && (
+                                        <>
+                                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+                                                <div style={{ display: 'flex', flexDirection: 'column' }}>
+                                                    <span style={{ fontSize: '1rem', color: 'var(--colors-textMain)' }}>Only Admins Can Send Messages</span>
+                                                    <span style={{ fontSize: '0.8rem', color: 'var(--colors-textMuted)' }}>If enabled, only group admins can post messages.</span>
+                                                </div>
+                                                <div 
+                                                    style={{ width: '40px', height: '24px', borderRadius: '12px', backgroundColor: activeConversation.onlyAdminsCanMessage ? 'var(--colors-accent)' : 'var(--colors-border)', position: 'relative', cursor: 'pointer', transition: 'background-color 0.2s', flexShrink: 0 }}
+                                                    onClick={async () => {
+                                                        const nextVal = !activeConversation.onlyAdminsCanMessage;
+                                                        setActiveConversation(prev => ({ ...prev, onlyAdminsCanMessage: nextVal }));
+                                                        setConversations(prev => prev.map(c => c._id === activeConversation._id ? { ...c, onlyAdminsCanMessage: nextVal } : c));
+                                                        try {
+                                                            const token = await getAccessTokenSilently();
+                                                            const res = await fetch(`${BACKEND_URL}/api/conversations/${activeConversation._id}`, {
+                                                                method: 'PUT',
+                                                                headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+                                                                body: JSON.stringify({ onlyAdminsCanMessage: nextVal })
+                                                            });
+                                                            if (res.ok) {
+                                                                const updated = await res.json();
+                                                                setActiveConversation(prev => ({ ...prev, ...updated }));
+                                                                setConversations(prev => prev.map(c => c._id === updated._id ? { ...c, ...updated } : c));
+                                                                showToast(nextVal ? 'Only admins can now send messages in this group' : 'All members can now send messages in this group');
+                                                            } else {
+                                                                setActiveConversation(prev => ({ ...prev, onlyAdminsCanMessage: !nextVal }));
+                                                                setConversations(prev => prev.map(c => c._id === activeConversation._id ? { ...c, onlyAdminsCanMessage: !nextVal } : c));
+                                                                showToast('Failed to update messaging permission.');
+                                                            }
+                                                        } catch (e) {
+                                                            console.error('Failed to update messaging permission', e);
+                                                            setActiveConversation(prev => ({ ...prev, onlyAdminsCanMessage: !nextVal }));
+                                                            setConversations(prev => prev.map(c => c._id === activeConversation._id ? { ...c, onlyAdminsCanMessage: !nextVal } : c));
+                                                            showToast('Network error updating group settings');
+                                                        }
+                                                    }}
+                                                >
+                                                    <div style={{ width: '20px', height: '20px', borderRadius: '50%', backgroundColor: 'white', position: 'absolute', top: '2px', left: activeConversation.onlyAdminsCanMessage ? '18px' : '2px', transition: 'left 0.2s' }} />
+                                                </div>
+                                            </div>
+                                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+                                                <div style={{ display: 'flex', flexDirection: 'column' }}>
+                                                    <span style={{ fontSize: '1rem', color: 'var(--colors-textMain)' }}>Allow Members to Add Others</span>
+                                                    <span style={{ fontSize: '0.8rem', color: 'var(--colors-textMuted)' }}>If disabled, only admins can add new members.</span>
+                                                </div>
+                                                <div 
+                                                    style={{ width: '40px', height: '24px', borderRadius: '12px', backgroundColor: activeConversation.allowAnyMemberToAdd ? 'var(--colors-accent)' : 'var(--colors-border)', position: 'relative', cursor: 'pointer', transition: 'background-color 0.2s', flexShrink: 0 }}
+                                                    onClick={async () => {
+                                                        const nextVal = !activeConversation.allowAnyMemberToAdd;
+                                                        setActiveConversation(prev => ({ ...prev, allowAnyMemberToAdd: nextVal }));
+                                                        setConversations(prev => prev.map(c => c._id === activeConversation._id ? { ...c, allowAnyMemberToAdd: nextVal } : c));
+                                                        try {
+                                                            const token = await getAccessTokenSilently();
+                                                            const res = await fetch(`${BACKEND_URL}/api/conversations/${activeConversation._id}`, {
+                                                                method: 'PUT',
+                                                                headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+                                                                body: JSON.stringify({ allowAnyMemberToAdd: nextVal })
+                                                            });
+                                                            if (res.ok) {
+                                                                const updated = await res.json();
+                                                                setActiveConversation(prev => ({ ...prev, ...updated }));
+                                                                setConversations(prev => prev.map(c => c._id === updated._id ? { ...c, ...updated } : c));
+                                                                showToast(nextVal ? 'Members can now add others to this group' : 'Only admins can add members to this group');
+                                                            } else {
+                                                                setActiveConversation(prev => ({ ...prev, allowAnyMemberToAdd: !nextVal }));
+                                                                setConversations(prev => prev.map(c => c._id === activeConversation._id ? { ...c, allowAnyMemberToAdd: !nextVal } : c));
+                                                                showToast('Failed to update group setting. Ensure you are an admin.');
+                                                            }
+                                                        } catch (e) {
+                                                            console.error('Failed to update group settings', e);
+                                                            setActiveConversation(prev => ({ ...prev, allowAnyMemberToAdd: !nextVal }));
+                                                            setConversations(prev => prev.map(c => c._id === activeConversation._id ? { ...c, allowAnyMemberToAdd: !nextVal } : c));
+                                                            showToast('Network error updating group settings');
+                                                        }
+                                                    }}
+                                                >
+                                                    <div style={{ width: '20px', height: '20px', borderRadius: '50%', backgroundColor: 'white', position: 'absolute', top: '2px', left: activeConversation.allowAnyMemberToAdd ? '18px' : '2px', transition: 'left 0.2s' }} />
+                                                </div>
+                                            </div>
+                                        </>
+                                    )}
+                                    {isCommunityChannel && (
+                                        <span style={{ fontSize: '0.82rem', color: 'var(--colors-textMuted)' }}>
+                                            Only admins can post updates in this community. Promote a member below to add another admin.
+                                        </span>
+                                    )}
                                 </div>
                                 <div style={{ height: '8px', backgroundColor: 'var(--colors-bg)' }}></div>
                             </>
@@ -9170,22 +9232,90 @@ export default function Dashboard() {
                                     )}
                                 </div>
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                                    {activeConversation?.participants?.map(participant => (
-                                        <div key={participant._id} style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                                            <Avatar
-                                                src={String(participant._id || participant) === String(mongoUserId) ? getAvatarUrl(currentUserData?.avatarUrl || user?.picture || participant.avatarUrl) : getAvatarUrl(participant.avatarUrl)} onError={(e) => { e.currentTarget.src = '/default-avatar.svg'; }}
-                                                style={{ width: '40px', height: '40px' }}
-                                            />
-                                            <div style={{ display: 'flex', flexDirection: 'column' }}>
-                                                <span style={{ color: 'var(--colors-textMain)', fontSize: '1rem' }}>
-                                                    {participant._id === mongoUserId ? 'You' : participant.displayName}
-                                                </span>
-                                                <span style={{ color: 'var(--colors-textMuted)', fontSize: '0.85rem' }}>
-                                                    {participant.username ? `@${participant.username}` : (participant.techDiscipline || 'Fullstack')}
-                                                </span>
+                                    {activeConversation?.participants?.map((participant, pIndex) => {
+                                        const participantId = String(participant._id || participant);
+                                        const isParticipantAdmin = (Array.isArray(activeConversation.admins) && activeConversation.admins.length > 0)
+                                            ? activeConversation.admins.some(a => String(a._id || a) === participantId)
+                                            : pIndex === 0;
+                                        const isSelf = participantId === String(mongoUserId);
+
+                                        return (
+                                            <div key={participantId} style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                                                <Avatar
+                                                    src={isSelf ? getAvatarUrl(currentUserData?.avatarUrl || user?.picture || participant.avatarUrl) : getAvatarUrl(participant.avatarUrl)} onError={(e) => { e.currentTarget.src = '/default-avatar.svg'; }}
+                                                    style={{ width: '40px', height: '40px', flexShrink: 0 }}
+                                                />
+                                                <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0 }}>
+                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                                        <span style={{ color: 'var(--colors-textMain)', fontSize: '1rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                                            {isSelf ? 'You' : participant.displayName}
+                                                        </span>
+                                                        {isParticipantAdmin && (
+                                                            <span style={{
+                                                                fontSize: '0.68rem',
+                                                                fontWeight: '700',
+                                                                padding: '1px 6px',
+                                                                borderRadius: '6px',
+                                                                backgroundColor: 'rgba(6, 182, 212, 0.15)',
+                                                                border: '1px solid rgba(6, 182, 212, 0.35)',
+                                                                color: 'var(--colors-accent)',
+                                                                flexShrink: 0
+                                                            }}>
+                                                                Admin
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    <span style={{ color: 'var(--colors-textMuted)', fontSize: '0.85rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                                        {participant.username ? `@${participant.username}` : (participant.techDiscipline || 'Fullstack')}
+                                                    </span>
+                                                </div>
+                                                {isGroupOrCommunityAdmin && !isSelf && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={async () => {
+                                                            const action = isParticipantAdmin ? 'remove' : 'add';
+                                                            try {
+                                                                const token = await getAccessTokenSilently();
+                                                                const res = await fetch(`${BACKEND_URL}/api/conversations/${activeConversation._id}/admins`, {
+                                                                    method: 'POST',
+                                                                    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+                                                                    body: JSON.stringify({ userId: participantId, action })
+                                                                });
+                                                                const data = await res.json();
+                                                                if (res.ok) {
+                                                                    setActiveConversation(data);
+                                                                    setConversations(prev => prev.map(c => c._id === data._id ? data : c));
+                                                                    if (data.lastMessage && typeof data.lastMessage.content === 'string' && data.lastMessage.content.startsWith('$SYSTEM_EVENT$')) {
+                                                                        setMessages(prev => prev.some(m => String(m._id) === String(data.lastMessage._id)) ? prev : [...prev, data.lastMessage]);
+                                                                    }
+                                                                    showToast(action === 'add' ? `${participant.displayName} is now an admin` : `Removed ${participant.displayName} as admin`);
+                                                                } else {
+                                                                    showToast(data?.message || 'Could not update admin status');
+                                                                }
+                                                            } catch (err) {
+                                                                console.error('Failed to update admin:', err);
+                                                                showToast('Network error updating admin status');
+                                                            }
+                                                        }}
+                                                        style={{
+                                                            padding: '4px 9px',
+                                                            borderRadius: '8px',
+                                                            border: isParticipantAdmin ? '1px solid rgba(239, 68, 68, 0.35)' : '1px solid rgba(6, 182, 212, 0.4)',
+                                                            backgroundColor: isParticipantAdmin ? 'rgba(239, 68, 68, 0.1)' : 'rgba(6, 182, 212, 0.12)',
+                                                            color: isParticipantAdmin ? '#ef4444' : 'var(--colors-accent)',
+                                                            fontSize: '0.72rem',
+                                                            fontWeight: '600',
+                                                            cursor: 'pointer',
+                                                            flexShrink: 0,
+                                                            whiteSpace: 'nowrap'
+                                                        }}
+                                                    >
+                                                        {isParticipantAdmin ? 'Dismiss Admin' : 'Make Admin'}
+                                                    </button>
+                                                )}
                                             </div>
-                                        </div>
-                                    ))}
+                                        );
+                                    })}
                                 </div>
                             </div>
                         ) : (

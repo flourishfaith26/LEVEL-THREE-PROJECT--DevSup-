@@ -96,7 +96,8 @@ export const createConversation = async (req, res) => {
       groupType: type === 'group' ? resolvedGroupType : undefined,
       tags: Array.isArray(tags) ? tags : (isCom ? ['community', 'devsup'] : []),
       inviteCode: type === 'group' ? generatedInviteCode : undefined,
-      allowAnyMemberToAdd: isCom ? true : false
+      allowAnyMemberToAdd: isCom ? true : false,
+      onlyAdminsCanMessage: isCom ? true : false
     });
 
     const savedConversation = await newConversation.save();
@@ -123,7 +124,7 @@ export const createConversation = async (req, res) => {
 export const updateConversation = async (req, res) => {
   try {
     const { id } = req.params;
-    const { name, avatarUrl, description, allowAnyMemberToAdd, groupType, isPublic, tags } = req.body;
+    const { name, avatarUrl, description, allowAnyMemberToAdd, onlyAdminsCanMessage, groupType, isPublic, tags } = req.body;
     
     const conversation = await Conversation.findById(id);
     if (!conversation) return res.status(404).json({ message: 'Conversation not found' });
@@ -135,27 +136,36 @@ export const updateConversation = async (req, res) => {
     if (isPublic !== undefined) conversation.isPublic = isPublic;
     if (tags !== undefined && Array.isArray(tags)) conversation.tags = tags;
     
-    if (allowAnyMemberToAdd !== undefined) {
+    if (allowAnyMemberToAdd !== undefined || onlyAdminsCanMessage !== undefined) {
       // Check if user is admin safely
       const auth0Id = req.auth?.payload?.sub;
       if (auth0Id) {
-        const currentUser = await User.findOne({ auth0Id });
+        const currentUser = await User.findOne({
+          $or: [
+            { auth0Id },
+            { _id: mongoose.isValidObjectId(auth0Id) ? auth0Id : null },
+            { email: req.auth?.payload?.email }
+          ].filter(Boolean)
+        });
         const userObjIdStr = currentUser?._id ? currentUser._id.toString() : '';
         const adminIds = (conversation.admins || []).map(a => (a?._id || a).toString());
         const firstParticipantId = conversation.participants?.[0] ? (conversation.participants[0]._id || conversation.participants[0]).toString() : null;
         
         const isAdmin = currentUser && (
           adminIds.includes(userObjIdStr) || 
-          (adminIds.length === 0 && firstParticipantId === userObjIdStr)
+          (adminIds.length === 0 && firstParticipantId === userObjIdStr) ||
+          firstParticipantId === userObjIdStr
         );
         
         if (isAdmin) {
-          conversation.allowAnyMemberToAdd = !!allowAnyMemberToAdd;
+          if (allowAnyMemberToAdd !== undefined) conversation.allowAnyMemberToAdd = !!allowAnyMemberToAdd;
+          if (onlyAdminsCanMessage !== undefined) conversation.onlyAdminsCanMessage = !!onlyAdminsCanMessage;
         } else {
-          return res.status(403).json({ message: 'Only admins can change member adding permissions' });
+          return res.status(403).json({ message: 'Only admins can change group permissions' });
         }
       } else {
-        conversation.allowAnyMemberToAdd = !!allowAnyMemberToAdd;
+        if (allowAnyMemberToAdd !== undefined) conversation.allowAnyMemberToAdd = !!allowAnyMemberToAdd;
+        if (onlyAdminsCanMessage !== undefined) conversation.onlyAdminsCanMessage = !!onlyAdminsCanMessage;
       }
     }
     
@@ -295,6 +305,116 @@ export const addMembersToConversation = async (req, res) => {
     res.status(200).json(populatedConversation);
   } catch (error) {
     res.status(500).json({ message: 'Error adding members', error: error.message });
+  }
+};
+
+// Promote or demote a group/community admin
+export const updateConversationAdmin = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { userId, action = 'add' } = req.body;
+
+    if (!userId || !mongoose.isValidObjectId(userId)) {
+      return res.status(400).json({ message: 'Valid userId is required' });
+    }
+
+    const conversation = await Conversation.findById(id);
+    if (!conversation) return res.status(404).json({ message: 'Conversation not found' });
+    if (conversation.type !== 'group') return res.status(400).json({ message: 'Admins are only supported in groups and communities' });
+
+    const auth0Id = req.auth?.payload?.sub;
+    let currentUser = null;
+    if (auth0Id) {
+      currentUser = await User.findOne({
+        $or: [
+          { auth0Id },
+          { _id: mongoose.isValidObjectId(auth0Id) ? auth0Id : null },
+          { email: req.auth?.payload?.email }
+        ].filter(Boolean)
+      });
+      const userObjIdStr = currentUser?._id ? currentUser._id.toString() : '';
+      const adminIds = (conversation.admins || []).map(a => (a?._id || a).toString());
+      const firstParticipantId = conversation.participants?.[0] ? (conversation.participants[0]._id || conversation.participants[0]).toString() : null;
+
+      const isRequesterAdmin = currentUser && (
+        adminIds.includes(userObjIdStr) ||
+        firstParticipantId === userObjIdStr
+      );
+
+      if (!isRequesterAdmin) {
+        return res.status(403).json({ message: 'Only admins can manage group/community admins' });
+      }
+    }
+
+    const targetIdStr = String(userId);
+    const isParticipant = (conversation.participants || []).some(p => String(p._id || p) === targetIdStr);
+    if (!isParticipant) {
+      return res.status(400).json({ message: 'User must be a member before becoming an admin' });
+    }
+
+    // Ensure creator is included in admins if admins array was previously empty
+    if (!Array.isArray(conversation.admins)) {
+      conversation.admins = [];
+    }
+    if (conversation.admins.length === 0 && conversation.participants?.[0]) {
+      conversation.admins.push(conversation.participants[0]);
+    }
+
+    const isCurrentlyAdmin = conversation.admins.some(a => String(a._id || a) === targetIdStr);
+    if (action === 'remove') {
+      if (conversation.admins.length <= 1 && isCurrentlyAdmin) {
+        return res.status(400).json({ message: 'Cannot remove the only admin' });
+      }
+      conversation.admins = conversation.admins.filter(a => String(a._id || a) !== targetIdStr);
+    } else if (!isCurrentlyAdmin) {
+      conversation.admins.push(new mongoose.Types.ObjectId(targetIdStr));
+    }
+
+    const targetUser = await User.findById(targetIdStr).select('displayName username');
+    const actorId = currentUser?._id || conversation.admins?.[0] || conversation.participants?.[0];
+    const actorName = currentUser?.displayName || 'An admin';
+    const systemPayload = {
+      type: 'ADMIN_UPDATED',
+      action: action === 'remove' ? 'remove' : 'add',
+      actorId: actorId ? String(actorId) : '',
+      actorName,
+      targetId: targetIdStr,
+      targetName: targetUser?.displayName || (targetUser?.username ? `@${targetUser.username}` : 'Member')
+    };
+
+    conversation.messageSequence = (conversation.messageSequence || 0) + 1;
+    const sysMsg = new Message({
+      conversationId: conversation._id,
+      sender: actorId,
+      content: `$SYSTEM_EVENT$|ADMIN_UPDATED|${JSON.stringify(systemPayload)}`,
+      sequence: conversation.messageSequence
+    });
+    await sysMsg.save();
+    await sysMsg.populate('sender', 'displayName avatarUrl username');
+
+    conversation.lastMessage = sysMsg._id;
+    await conversation.save();
+
+    const populatedConversation = await Conversation.findById(id)
+      .populate('participants', 'displayName avatarUrl onlineStatus techDiscipline username')
+      .populate('admins', 'displayName avatarUrl username')
+      .populate('lastMessage');
+
+    const io = req.app.get('io');
+    if (io) {
+      io.to(String(id)).emit('receive_message', sysMsg);
+      io.to(String(id)).emit('conversation_updated', populatedConversation);
+      if (populatedConversation?.participants) {
+        populatedConversation.participants.forEach(p => {
+          io.to(`user:${String(p._id || p)}`).emit('receive_message', sysMsg);
+          io.to(`user:${String(p._id || p)}`).emit('conversation_updated', populatedConversation);
+        });
+      }
+    }
+
+    res.status(200).json(populatedConversation);
+  } catch (error) {
+    res.status(500).json({ message: 'Error updating admin status', error: error.message });
   }
 };
 
