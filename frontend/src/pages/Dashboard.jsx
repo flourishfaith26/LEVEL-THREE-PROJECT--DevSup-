@@ -5035,12 +5035,33 @@ export default function Dashboard() {
         if (src) setMediaViewer({ src, type, title });
     };
 
+    const refreshCallLogs = useCallback(async () => {
+        if (!mongoUserId) return;
+        try {
+            const token = await getAccessTokenSilently();
+            const res = await fetch(`${BACKEND_URL}/api/calls`, {
+                headers: { Authorization: `Bearer ${token}` }
+            });
+            if (res.ok) {
+                const logs = await res.json();
+                if (Array.isArray(logs)) {
+                    setCallLogs(logs.map(log => formatCallLog(log, mongoUserId)));
+                }
+            }
+        } catch (err) {
+            console.warn('Could not refresh call logs:', err);
+        }
+    }, [getAccessTokenSilently, mongoUserId, formatCallLog]);
+
     const handleTabChange = (tab) => {
         if (activeTab === tab) return;
         cancelMessageSelection();
         cancelChatSelection();
         cancelCallLogSelection();
         setActiveTab(tab);
+        if (tab === 'calls') {
+            void refreshCallLogs();
+        }
         if (tab === 'communities' || tab === 'status' || tab === 'calls' || tab === 'settings') {
             setActiveConversationId(null);
             setIsDrawerOpen(false);
@@ -10671,7 +10692,10 @@ export default function Dashboard() {
                 backendUrl={BACKEND_URL}
                 availableContacts={availableContacts}
                 allUsers={allUsers}
-                onEndCall={() => setCallConfig({ active: false, isReceiving: false, callerData: null, callType: 'video' })}
+                onEndCall={() => {
+                    setCallConfig({ active: false, isReceiving: false, callerData: null, callType: 'video' });
+                    setTimeout(() => { void refreshCallLogs(); }, 800);
+                }}
             /></Suspense>
 
             {contextMenu.visible && (contextMenu.message || contextMenu.callLog || contextMenu.conversation) && (

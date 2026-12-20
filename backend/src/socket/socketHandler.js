@@ -707,6 +707,7 @@ export const setupSocket = (io) => {
                 }
 
                 // Check if a $CALL_LOG$ message was already created for this conversation in the last 30 seconds
+                let hasRecentCallMsg = false;
                 if (convId) {
                     const existingMsg = await Message.findOne({
                         conversationId: convId,
@@ -714,7 +715,7 @@ export const setupSocket = (io) => {
                         createdAt: { $gte: recentThreshold }
                     });
                     if (existingMsg) {
-                        return;
+                        hasRecentCallMsg = true;
                     }
                 }
 
@@ -747,27 +748,29 @@ export const setupSocket = (io) => {
                             targetRooms.add(getUserRoom(pId));
                         });
 
-                        const newMessage = new Message({
-                            conversationId: convId,
-                            sender: callerId,
-                            content: `$CALL_LOG$|${normalizedType}|${normalizedStatus}`,
-                            caption: '',
-                            sequence: await getNextMessageSequence(convId)
-                        });
-                        
-                        await newMessage.save();
-                        await newMessage.populate([
-                            { path: 'sender', select: 'displayName avatarUrl' }
-                        ]);
-                        
-                        await Conversation.findByIdAndUpdate(convId, {
-                            lastMessage: newMessage._id,
-                            updatedAt: new Date()
-                        });
-                        
-                        conv.participants.forEach(pId => {
-                            io.to(getUserRoom(pId)).emit('receive_message', newMessage);
-                        });
+                        if (!hasRecentCallMsg) {
+                            const newMessage = new Message({
+                                conversationId: convId,
+                                sender: callerId,
+                                content: `$CALL_LOG$|${normalizedType}|${normalizedStatus}`,
+                                caption: '',
+                                sequence: await getNextMessageSequence(convId)
+                            });
+                            
+                            await newMessage.save();
+                            await newMessage.populate([
+                                { path: 'sender', select: 'displayName avatarUrl' }
+                            ]);
+                            
+                            await Conversation.findByIdAndUpdate(convId, {
+                                lastMessage: newMessage._id,
+                                updatedAt: new Date()
+                            });
+                            
+                            conv.participants.forEach(pId => {
+                                io.to(getUserRoom(pId)).emit('receive_message', newMessage);
+                            });
+                        }
                     }
                 }
 
@@ -1212,9 +1215,39 @@ export const setupSocket = (io) => {
                         console.error('Error notifying group call ended:', e);
                     }
 
-                    // Auto-log group call if not already logged
+                    // Auto-log group call to CallLog and chat if not already logged
                     try {
                         const recentThreshold = new Date(Date.now() - 30000);
+                        const resolvedType = call.callType === 'video' ? 'video' : 'audio';
+                        const resolvedStatus = wasAnswered ? 'completed' : 'missed';
+
+                        const existingCallLog = call.callSessionId
+                            ? await CallLog.findOne({ callSessionId: call.callSessionId })
+                            : await CallLog.findOne({ conversation: convIdStr, createdAt: { $gte: recentThreshold } });
+
+                        if (!existingCallLog && call.callerId) {
+                            const createdGroupLog = await CallLog.create({
+                                callSessionId: call.callSessionId || undefined,
+                                caller: call.callerId,
+                                conversation: convIdStr,
+                                type: resolvedType,
+                                status: resolvedStatus,
+                                duration
+                            });
+                            const populatedGroupLog = await CallLog.findById(createdGroupLog._id)
+                                .populate('caller receiver')
+                                .populate({
+                                    path: 'conversation',
+                                    populate: { path: 'participants', select: 'displayName avatarUrl techDiscipline username' }
+                                });
+                            const convDoc = await Conversation.findById(convIdStr).select('participants');
+                            if (convDoc?.participants) {
+                                convDoc.participants.forEach(pId => {
+                                    io.to(getUserRoom(pId)).emit('call_logged', populatedGroupLog);
+                                });
+                            }
+                        }
+
                         const existingMsg = await Message.findOne({
                             conversationId: convIdStr,
                             content: { $regex: '^\\$CALL_LOG\\$' },
@@ -1224,7 +1257,7 @@ export const setupSocket = (io) => {
                             const callMessage = new Message({
                                 conversationId: convIdStr,
                                 sender: call.callerId,
-                                content: `$CALL_LOG$|${call.callType}|${wasAnswered ? 'completed' : 'missed'}|${duration}`,
+                                content: `$CALL_LOG$|${resolvedType}|${resolvedStatus}|${duration}`,
                                 sequence: await getNextMessageSequence(convIdStr)
                             });
                             await callMessage.save();

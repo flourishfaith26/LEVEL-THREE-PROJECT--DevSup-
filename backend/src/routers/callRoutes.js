@@ -1,4 +1,5 @@
 import express from 'express';
+import mongoose from 'mongoose';
 import CallLog from '../models/CallLog.js';
 import { requireAuth } from '../middleware/auth.js';
 import User from '../models/User.js';
@@ -9,7 +10,14 @@ import Conversation from '../models/Conversation.js';
 
 router.get('/', requireAuth, async (req, res) => {
     try {
-        const user = await User.findOne({ auth0Id: req.auth.payload.sub });
+        const sub = req.auth?.payload?.sub;
+        const user = await User.findOne({
+            $or: [
+                { auth0Id: sub },
+                { _id: mongoose.isValidObjectId(sub) ? sub : null },
+                { email: req.auth?.payload?.email }
+            ].filter(Boolean)
+        });
         if (!user) return res.status(404).json({ error: 'User not found' });
         
         const userConversations = await Conversation.find({ participants: user._id }).select('_id');
@@ -53,7 +61,14 @@ router.get('/', requireAuth, async (req, res) => {
 
 router.delete('/:id', requireAuth, async (req, res) => {
     try {
-        const user = await User.findOne({ auth0Id: req.auth.payload.sub });
+        const sub = req.auth?.payload?.sub;
+        const user = await User.findOne({
+            $or: [
+                { auth0Id: sub },
+                { _id: mongoose.isValidObjectId(sub) ? sub : null },
+                { email: req.auth?.payload?.email }
+            ].filter(Boolean)
+        });
         if (!user) return res.status(404).json({ error: 'User not found' });
         
         const log = await CallLog.findById(req.params.id);
