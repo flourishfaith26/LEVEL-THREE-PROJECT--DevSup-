@@ -1,17 +1,18 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { Auth0Provider } from '@auth0/auth0-react';
 import { AuthProvider, useAuth } from './context/AuthContext.jsx';
 import { styled, keyframes } from './stitches.config.js';
 import DevSupPumpLoader from './components/DevSupPumpLoader.jsx';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
+import { lazyWithRetry } from './utils/lazyWithRetry.js';
 import { WifiOff } from 'lucide-react';
-const Home = lazy(() => import('./pages/Home'));
-const Dashboard = lazy(() => import('./pages/Dashboard'));
-const ProfileSetup = lazy(() => import('./pages/ProfileSetup'));
-const AuthPage = lazy(() => import('./pages/AuthPage'));
-const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage'));
-const JoinInvitePage = lazy(() => import('./pages/JoinInvitePage'));
+const Home = lazyWithRetry(() => import('./pages/Home'), 'Home');
+const Dashboard = lazyWithRetry(() => import('./pages/Dashboard'), 'Dashboard');
+const ProfileSetup = lazyWithRetry(() => import('./pages/ProfileSetup'), 'ProfileSetup');
+const AuthPage = lazyWithRetry(() => import('./pages/AuthPage'), 'AuthPage');
+const ResetPasswordPage = lazyWithRetry(() => import('./pages/ResetPasswordPage'), 'ResetPasswordPage');
+const JoinInvitePage = lazyWithRetry(() => import('./pages/JoinInvitePage'), 'JoinInvitePage');
 
 const slideDown = keyframes({
   '0%': { transform: 'translateY(-100%)', opacity: 0 },
