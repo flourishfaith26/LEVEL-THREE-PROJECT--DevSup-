@@ -308,6 +308,7 @@ const CallOverlay = ({
     const remoteStream = useRef(null);
     const peerConnection = useRef(null);
     const callAcceptedRef = useRef(false);
+    const hadGroupPeerRef = useRef(false);
     const ringTimeoutRef = useRef(null);
     const timerRef = useRef(null);
     const pendingCandidates = useRef([]);
@@ -398,6 +399,8 @@ const CallOverlay = ({
                 ringtoneRef.current?.stop?.();
                 ringtoneRef.current?.pause?.();
                 ringtoneRef.current = null;
+            } else if ((pc.connectionState === 'failed' || pc.connectionState === 'closed') && callAcceptedRef.current && !upgradedToGroupRef.current) {
+                handleEndCallRef.current?.(false);
             }
         };
 
@@ -619,6 +622,7 @@ const CallOverlay = ({
             try { peerConnection.current?.close(); } catch (e) {}
             peerConnection.current = null;
             callAcceptedRef.current = false;
+            hadGroupPeerRef.current = false;
             pendingCandidates.current = [];
             setCallAccepted(false);
             setIsAnswering(false);
@@ -983,6 +987,7 @@ const CallOverlay = ({
 
         const onGroupPeerJoined = async ({ socketId, user, conversationId }) => {
             if (!socketId || socketId === socket.id) return;
+            hadGroupPeerRef.current = true;
             if (!callAcceptedRef.current) {
                 callAcceptedRef.current = true;
                 setCallAccepted(true);
@@ -1018,11 +1023,22 @@ const CallOverlay = ({
                 try { entry.pc.close(); } catch (e) {}
                 groupPeersRef.current.delete(socketId);
             }
-            setGroupParticipants(prev => prev.filter(p => p.socketId !== socketId));
+            setGroupParticipants(prev => {
+                const next = prev.filter(p => p.socketId !== socketId);
+                // Drop both video and voice group calls automatically once everyone else has left
+                if (hadGroupPeerRef.current && next.length === 0 && groupPeersRef.current.size === 0) {
+                    hadGroupPeerRef.current = false;
+                    setTimeout(() => {
+                        handleEndCallRef.current?.(true);
+                    }, 0);
+                }
+                return next;
+            });
         };
 
         const onGroupCallSignal = async ({ signal, fromSocketId, fromUser, conversationId }) => {
             if (!fromSocketId || fromSocketId === socket.id) return;
+            hadGroupPeerRef.current = true;
             if (!callAcceptedRef.current) {
                 callAcceptedRef.current = true;
                 setCallAccepted(true);
