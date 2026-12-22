@@ -1340,9 +1340,15 @@ const CallOverlay = ({
                     {/* Top Header Controls (Back chevron button + duration badge) */}
                     <div style={{
                         position: 'absolute',
-                        top: 'max(16px, env(safe-area-inset-top))',
-                        left: '16px',
-                        right: '16px',
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        padding: isMobile
+                            ? 'max(10px, env(safe-area-inset-top)) 12px 14px'
+                            : 'max(16px, env(safe-area-inset-top)) 16px 12px',
+                        background: isMobile
+                            ? 'linear-gradient(to bottom, rgba(0, 0, 0, 0.55), transparent)'
+                            : 'none',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
@@ -1355,11 +1361,11 @@ const CallOverlay = ({
                             title="Minimize / Exit Call"
                             style={{
                                 pointerEvents: 'auto',
-                                width: '42px',
-                                height: '42px',
+                                width: isMobile ? '36px' : '42px',
+                                height: isMobile ? '36px' : '42px',
                                 borderRadius: '50%',
-                                backgroundColor: 'rgba(0, 0, 0, 0.45)',
-                                backdropFilter: 'blur(10px)',
+                                backgroundColor: 'rgba(0, 0, 0, 0.4)',
+                                backdropFilter: 'blur(8px)',
                                 border: '1px solid rgba(255, 255, 255, 0.15)',
                                 color: '#ffffff',
                                 display: 'flex',
@@ -1371,7 +1377,7 @@ const CallOverlay = ({
                             onMouseEnter={e => e.currentTarget.style.transform = 'scale(1.08)'}
                             onMouseLeave={e => e.currentTarget.style.transform = 'scale(1)'}
                         >
-                            <ChevronLeft size={24} />
+                            <ChevronLeft size={isMobile ? 20 : 24} />
                         </button>
 
                         {/* DevSup Video Call Pill */}
@@ -1379,71 +1385,324 @@ const CallOverlay = ({
                             pointerEvents: 'auto',
                             display: 'inline-flex',
                             alignItems: 'center',
-                            gap: '8px',
-                            backgroundColor: 'rgba(0, 0, 0, 0.55)',
-                            backdropFilter: 'blur(10px)',
-                            border: '1.5px solid rgba(0, 229, 255, 0.45)',
+                            gap: '6px',
+                            backgroundColor: 'rgba(0, 0, 0, 0.45)',
+                            backdropFilter: 'blur(8px)',
+                            border: '1px solid rgba(0, 229, 255, 0.4)',
                             borderRadius: '24px',
-                            padding: '6px 16px',
-                            fontSize: '0.88rem',
+                            padding: isMobile ? '4px 12px' : '6px 16px',
+                            fontSize: isMobile ? '0.78rem' : '0.88rem',
                             fontWeight: '600',
                             color: '#00e5ff',
-                            boxShadow: '0 4px 16px rgba(0, 229, 255, 0.15)'
+                            boxShadow: '0 4px 16px rgba(0, 229, 255, 0.12)'
                         }}>
-                            <Video size={15} color="#00e5ff" />
-                            <span>DevSup Video Call</span>
+                            <Video size={isMobile ? 13 : 15} color="#00e5ff" />
+                            <span>{isMobile ? 'End-to-end encrypted' : 'DevSup Video Call'}</span>
                         </div>
 
                         <div style={{
                             pointerEvents: 'auto',
                             display: 'inline-flex',
                             alignItems: 'center',
-                            gap: '8px',
-                            backgroundColor: 'rgba(0, 0, 0, 0.5)',
-                            backdropFilter: 'blur(10px)',
+                            gap: '6px',
+                            backgroundColor: 'rgba(0, 0, 0, 0.45)',
+                            backdropFilter: 'blur(8px)',
                             border: '1px solid rgba(255, 255, 255, 0.1)',
                             borderRadius: '20px',
-                            padding: '6px 14px',
-                            fontSize: '0.88rem',
+                            padding: isMobile ? '4px 10px' : '6px 14px',
+                            fontSize: isMobile ? '0.78rem' : '0.88rem',
                             fontWeight: '600',
                             color: '#00e5ff'
                         }}>
-                            <div style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: '#10b981', boxShadow: '0 0 8px #10b981' }} />
+                            <div style={{ width: '7px', height: '7px', borderRadius: '50%', backgroundColor: '#10b981', boxShadow: '0 0 8px #10b981' }} />
                             <span>{formatDuration(callDuration)}</span>
                         </div>
                     </div>
 
                     {/* Main Video Area */}
-                    <div style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'hidden', backgroundColor: '#0b141a' }}>
+                    <div style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'hidden', backgroundColor: '#000' }}>
                         {isGroupCall ? (
                             (() => {
                                 const totalParticipants = groupParticipants.length + 1;
-                                const isThreeOnMobile = isMobile && totalParticipants === 3;
-                                const isFourOnMobile = isMobile && totalParticipants === 4;
-                                const isTwoOnMobile = isMobile && totalParticipants === 2;
-                                const isManyOnMobile = isMobile && totalParticipants >= 5;
 
-                                const gridStyle = isMobile
+                                const labelStyle = {
+                                    position: 'absolute',
+                                    top: isMobile ? undefined : undefined,
+                                    bottom: isMobile ? '10px' : '10px',
+                                    left: isMobile ? '8px' : '10px',
+                                    maxWidth: 'calc(100% - 16px)',
+                                    backgroundColor: 'rgba(0, 0, 0, 0.55)',
+                                    backdropFilter: 'blur(4px)',
+                                    padding: isMobile ? '2px 7px' : '4px 10px',
+                                    borderRadius: '6px',
+                                    fontSize: isMobile ? '0.7rem' : '0.78rem',
+                                    fontWeight: 600,
+                                    color: '#ffffff',
+                                    whiteSpace: 'nowrap',
+                                    overflow: 'hidden',
+                                    textOverflow: 'ellipsis',
+                                    zIndex: 5
+                                };
+
+                                const makeTileStyle = (extra = {}) => isMobile
                                     ? {
+                                        position: 'relative',
                                         width: '100%',
                                         height: '100%',
-                                        padding: 'calc(64px + env(safe-area-inset-top, 0px)) 8px calc(92px + env(safe-area-inset-bottom, 0px))',
+                                        minHeight: 0,
+                                        minWidth: 0,
+                                        backgroundColor: '#0c1622',
+                                        borderRadius: 0,
+                                        overflow: 'hidden',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
                                         boxSizing: 'border-box',
-                                        display: 'grid',
-                                        gridTemplateColumns: (isThreeOnMobile || isFourOnMobile || isManyOnMobile)
-                                            ? '1fr 1fr'
-                                            : '1fr',
-                                        gridTemplateRows: (isThreeOnMobile || isFourOnMobile || isTwoOnMobile || (totalParticipants === 1))
-                                            ? (totalParticipants === 1 ? '1fr 1fr' : '1fr 1fr')
-                                            : undefined,
-                                        gridAutoRows: isManyOnMobile ? 'minmax(170px, 1fr)' : undefined,
-                                        gap: '8px',
-                                        alignContent: isManyOnMobile ? 'start' : 'stretch',
-                                        justifyItems: 'stretch',
-                                        overflowY: isManyOnMobile ? 'auto' : 'hidden',
-                                        margin: '0 auto'
+                                        border: '0.5px solid rgba(0, 0, 0, 0.65)',
+                                        ...extra
                                     }
                                     : {
+                                        position: 'relative',
+                                        width: '100%',
+                                        maxWidth: totalParticipants <= 2 ? '560px' : '420px',
+                                        aspectRatio: '4 / 3',
+                                        backgroundColor: '#080f15',
+                                        borderRadius: '16px',
+                                        overflow: 'hidden',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        border: '1px solid rgba(255, 255, 255, 0.12)',
+                                        ...extra
+                                    };
+
+                                const renderLocalTile = (extraStyle = {}, extraLabelStyle = {}) => (
+                                    <div
+                                        key="local-participant-tile"
+                                        style={makeTileStyle({
+                                            border: isMobile ? '0.5px solid rgba(0, 0, 0, 0.65)' : '1.5px solid rgba(0, 229, 255, 0.45)',
+                                            ...extraStyle
+                                        })}
+                                    >
+                                        <video
+                                            ref={localVideoCallbackRef}
+                                            autoPlay
+                                            playsInline
+                                            muted
+                                            style={{
+                                                width: '100%',
+                                                height: '100%',
+                                                objectFit: isMobile ? 'cover' : 'contain',
+                                                objectPosition: 'center top',
+                                                transform: 'scaleX(-1)',
+                                                display: isVideoOff ? 'none' : 'block'
+                                            }}
+                                        />
+                                        {isVideoOff && (
+                                            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
+                                                <img
+                                                    src={myAvatar}
+                                                    alt={myName}
+                                                    onError={e => { e.currentTarget.src = avatarFallback(myName); }}
+                                                    style={{ width: isMobile ? '58px' : '68px', height: isMobile ? '58px' : '68px', borderRadius: '50%', objectFit: 'cover', border: '2px solid #00e5ff' }}
+                                                />
+                                                <span style={{ color: '#94a3b8', fontSize: isMobile ? '0.74rem' : '0.82rem', fontWeight: 500 }}>Camera off</span>
+                                            </div>
+                                        )}
+                                        <div style={{ ...labelStyle, ...extraLabelStyle }}>
+                                            You {isMuted ? '🔇' : ''}
+                                        </div>
+                                    </div>
+                                );
+
+                                const renderWaitingTile = (extraStyle = {}) => (
+                                    <div
+                                        key="waiting-participant-tile"
+                                        style={makeTileStyle({
+                                            backgroundColor: '#111b21',
+                                            flexDirection: 'column',
+                                            gap: '12px',
+                                            padding: '16px',
+                                            ...extraStyle
+                                        })}
+                                    >
+                                        <CallingAnimation>
+                                            <AvatarImg
+                                                src={callerAvatar}
+                                                alt={callerName}
+                                                onError={e => { e.currentTarget.src = avatarFallback(callerName); }}
+                                                style={{ width: isMobile ? '72px' : '76px', height: isMobile ? '72px' : '76px', borderRadius: '50%', border: '2.5px solid #00e5ff', objectFit: 'cover' }}
+                                            />
+                                        </CallingAnimation>
+                                        <span style={{ color: '#00e5ff', fontSize: '0.86rem', fontWeight: '500', textAlign: 'center' }}>Waiting for others to join…</span>
+                                    </div>
+                                );
+
+                                const renderPeerTile = (peer, extraStyle = {}, extraLabelStyle = {}) => (
+                                    <div
+                                        key={peer.socketId}
+                                        style={makeTileStyle(extraStyle)}
+                                    >
+                                        <video
+                                            autoPlay
+                                            playsInline
+                                            ref={el => {
+                                                if (el && peer.stream && el.srcObject !== peer.stream) {
+                                                    el.srcObject = peer.stream;
+                                                    el.play().catch(() => {});
+                                                }
+                                            }}
+                                            style={{
+                                                width: '100%',
+                                                height: '100%',
+                                                objectFit: isMobile ? 'cover' : 'contain',
+                                                objectPosition: 'center top',
+                                                display: peer.isVideo ? 'block' : 'none'
+                                            }}
+                                        />
+                                        {!peer.isVideo && (
+                                            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', padding: '12px', textAlign: 'center' }}>
+                                                <img
+                                                    src={peer.avatarUrl || '/default-avatar.svg'}
+                                                    alt={peer.name}
+                                                    onError={e => { e.currentTarget.src = '/default-avatar.svg'; }}
+                                                    style={{ width: isMobile ? '58px' : '70px', height: isMobile ? '58px' : '70px', borderRadius: '50%', objectFit: 'cover', border: '2px solid #00e5ff' }}
+                                                />
+                                                <span style={{ color: '#ffffff', fontWeight: 600, fontSize: isMobile ? '0.8rem' : '0.9rem', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{peer.name}</span>
+                                            </div>
+                                        )}
+                                        <audio
+                                            autoPlay
+                                            playsInline
+                                            ref={el => {
+                                                if (el && peer.stream && el.srcObject !== peer.stream) {
+                                                    el.srcObject = peer.stream;
+                                                    el.play().catch(() => {});
+                                                }
+                                            }}
+                                        />
+                                        <div style={{ ...labelStyle, ...extraLabelStyle }}>
+                                            {peer.name}
+                                        </div>
+                                    </div>
+                                );
+
+                                // WhatsApp exact mobile edge-to-edge layouts (Images 2-5):
+                                if (isMobile) {
+                                    const remoteNodes = groupParticipants.length === 0
+                                        ? [renderWaitingTile()]
+                                        : groupParticipants.map((peer, idx) => ({ peer, idx }));
+
+                                    // Lift bottom-row name labels above floating control bar
+                                    const bottomSafeLabel = { bottom: 'calc(84px + env(safe-area-inset-bottom, 0px))' };
+
+                                    // 1-2 participants: full-screen stacked halves (remote top, You bottom)
+                                    if (totalParticipants <= 2) {
+                                        return (
+                                            <div style={{ width: '100%', height: '100%', display: 'grid', gridTemplateColumns: '1fr', gridTemplateRows: '1fr 1fr', gap: 0 }}>
+                                                {groupParticipants.length === 0 ? renderWaitingTile() : renderPeerTile(groupParticipants[0])}
+                                                {renderLocalTile({}, bottomSafeLabel)}
+                                            </div>
+                                        );
+                                    }
+
+                                    // 3 participants (Image 2): Top 2 side-by-side (50/50), Bottom 1 full-width (You)
+                                    if (totalParticipants === 3) {
+                                        return (
+                                            <div style={{ width: '100%', height: '100%', display: 'grid', gridTemplateColumns: '1fr 1fr', gridTemplateRows: '1fr 1fr', gap: 0 }}>
+                                                {renderPeerTile(groupParticipants[0])}
+                                                {renderPeerTile(groupParticipants[1])}
+                                                {renderLocalTile({ gridColumn: '1 / -1' }, bottomSafeLabel)}
+                                            </div>
+                                        );
+                                    }
+
+                                    // 4 participants (Image 3): Full-screen 2x2 grid
+                                    if (totalParticipants === 4) {
+                                        return (
+                                            <div style={{ width: '100%', height: '100%', display: 'grid', gridTemplateColumns: '1fr 1fr', gridTemplateRows: '1fr 1fr', gap: 0 }}>
+                                                {renderPeerTile(groupParticipants[0])}
+                                                {renderPeerTile(groupParticipants[1])}
+                                                {renderPeerTile(groupParticipants[2], {}, bottomSafeLabel)}
+                                                {renderLocalTile({}, bottomSafeLabel)}
+                                            </div>
+                                        );
+                                    }
+
+                                    // 5 participants (Image 4): Left col = 2 tall tiles, Right col = 3 stacked tiles
+                                    if (totalParticipants === 5) {
+                                        return (
+                                            <div style={{ width: '100%', height: '100%', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 0 }}>
+                                                <div style={{ display: 'grid', gridTemplateRows: '1fr 1fr', height: '100%', minHeight: 0, gap: 0 }}>
+                                                    {renderPeerTile(groupParticipants[0])}
+                                                    {renderPeerTile(groupParticipants[1], {}, bottomSafeLabel)}
+                                                </div>
+                                                <div style={{ display: 'grid', gridTemplateRows: '1fr 1fr 1fr', height: '100%', minHeight: 0, gap: 0 }}>
+                                                    {renderPeerTile(groupParticipants[2])}
+                                                    {renderPeerTile(groupParticipants[3])}
+                                                    {renderLocalTile({}, bottomSafeLabel)}
+                                                </div>
+                                            </div>
+                                        );
+                                    }
+
+                                    // 6 participants: Full-screen 2x3 grid
+                                    if (totalParticipants === 6) {
+                                        return (
+                                            <div style={{ width: '100%', height: '100%', display: 'grid', gridTemplateColumns: '1fr 1fr', gridTemplateRows: 'repeat(3, 1fr)', gap: 0 }}>
+                                                {groupParticipants.map((peer, idx) =>
+                                                    renderPeerTile(peer, {}, idx >= 4 ? bottomSafeLabel : {})
+                                                )}
+                                                {renderLocalTile({}, bottomSafeLabel)}
+                                            </div>
+                                        );
+                                    }
+
+                                    // 7 participants: Left col = 3 equal tiles, Right col = 4 equal tiles
+                                    if (totalParticipants === 7) {
+                                        return (
+                                            <div style={{ width: '100%', height: '100%', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 0 }}>
+                                                <div style={{ display: 'grid', gridTemplateRows: 'repeat(3, 1fr)', height: '100%', minHeight: 0, gap: 0 }}>
+                                                    {renderPeerTile(groupParticipants[0])}
+                                                    {renderPeerTile(groupParticipants[1])}
+                                                    {renderPeerTile(groupParticipants[2], {}, bottomSafeLabel)}
+                                                </div>
+                                                <div style={{ display: 'grid', gridTemplateRows: 'repeat(4, 1fr)', height: '100%', minHeight: 0, gap: 0 }}>
+                                                    {renderPeerTile(groupParticipants[3])}
+                                                    {renderPeerTile(groupParticipants[4])}
+                                                    {renderPeerTile(groupParticipants[5])}
+                                                    {renderLocalTile({}, bottomSafeLabel)}
+                                                </div>
+                                            </div>
+                                        );
+                                    }
+
+                                    // 8 participants (Image 5): Full-screen 2x4 grid; 9+: 2-column scrollable grid
+                                    const isExactly8 = totalParticipants === 8;
+                                    return (
+                                        <div style={{
+                                            width: '100%',
+                                            height: '100%',
+                                            display: 'grid',
+                                            gridTemplateColumns: '1fr 1fr',
+                                            gridTemplateRows: isExactly8 ? 'repeat(4, 1fr)' : undefined,
+                                            gridAutoRows: isExactly8 ? undefined : 'minmax(160px, 1fr)',
+                                            gap: 0,
+                                            overflowY: isExactly8 ? 'hidden' : 'auto',
+                                            paddingBottom: isExactly8 ? 0 : 'calc(84px + env(safe-area-inset-bottom, 0px))',
+                                            boxSizing: 'border-box'
+                                        }}>
+                                            {groupParticipants.map((peer, idx) =>
+                                                renderPeerTile(peer, {}, (isExactly8 && idx >= 6) ? bottomSafeLabel : {})
+                                            )}
+                                            {renderLocalTile({}, isExactly8 ? bottomSafeLabel : {})}
+                                        </div>
+                                    );
+                                }
+
+                                // Desktop layout
+                                return (
+                                    <div style={{
                                         width: '100%',
                                         height: '100%',
                                         padding: '74px 16px 112px',
@@ -1460,184 +1719,9 @@ const CallOverlay = ({
                                         overflowY: 'auto',
                                         maxWidth: '1200px',
                                         margin: '0 auto'
-                                    };
-
-                                const baseTileStyle = isMobile
-                                    ? {
-                                        position: 'relative',
-                                        width: '100%',
-                                        height: '100%',
-                                        minHeight: 0,
-                                        minWidth: 0,
-                                        backgroundColor: '#080f15',
-                                        borderRadius: '14px',
-                                        overflow: 'hidden',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'center'
-                                    }
-                                    : {
-                                        position: 'relative',
-                                        width: '100%',
-                                        maxWidth: totalParticipants <= 2 ? '560px' : '420px',
-                                        aspectRatio: '4 / 3',
-                                        backgroundColor: '#080f15',
-                                        borderRadius: '16px',
-                                        overflow: 'hidden',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'center'
-                                    };
-
-                                const labelStyle = {
-                                    position: 'absolute',
-                                    bottom: isMobile ? '8px' : '10px',
-                                    left: isMobile ? '8px' : '10px',
-                                    maxWidth: 'calc(100% - 16px)',
-                                    backgroundColor: 'rgba(0, 0, 0, 0.62)',
-                                    backdropFilter: 'blur(6px)',
-                                    padding: isMobile ? '3px 8px' : '4px 10px',
-                                    borderRadius: '8px',
-                                    fontSize: isMobile ? '0.72rem' : '0.78rem',
-                                    fontWeight: 600,
-                                    color: '#ffffff',
-                                    whiteSpace: 'nowrap',
-                                    overflow: 'hidden',
-                                    textOverflow: 'ellipsis',
-                                    zIndex: 5
-                                };
-
-                                const localTile = (
-                                    <div
-                                        key="local-participant-tile"
-                                        style={{
-                                            ...baseTileStyle,
-                                            border: '1.5px solid rgba(0, 229, 255, 0.45)',
-                                            ...(isThreeOnMobile ? { gridColumn: '1 / -1' } : {})
-                                        }}
-                                    >
-                                        <video
-                                            ref={localVideoCallbackRef}
-                                            autoPlay
-                                            playsInline
-                                            muted
-                                            style={{
-                                                width: '100%',
-                                                height: '100%',
-                                                objectFit: isMobile ? 'cover' : 'contain',
-                                                objectPosition: 'center',
-                                                transform: 'scaleX(-1)',
-                                                display: isVideoOff ? 'none' : 'block'
-                                            }}
-                                        />
-                                        {isVideoOff && (
-                                            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
-                                                <img
-                                                    src={myAvatar}
-                                                    alt={myName}
-                                                    onError={e => { e.currentTarget.src = avatarFallback(myName); }}
-                                                    style={{ width: isMobile ? '58px' : '68px', height: isMobile ? '58px' : '68px', borderRadius: '50%', objectFit: 'cover', border: '2px solid #00e5ff' }}
-                                                />
-                                                <span style={{ color: '#94a3b8', fontSize: isMobile ? '0.74rem' : '0.82rem', fontWeight: 500 }}>Camera off</span>
-                                            </div>
-                                        )}
-                                        <div style={labelStyle}>
-                                            You {isMuted ? '🔇' : ''}
-                                        </div>
-                                    </div>
-                                );
-
-                                const remoteTiles = groupParticipants.length === 0 ? (
-                                    <div
-                                        key="waiting-participant-tile"
-                                        style={{
-                                            ...baseTileStyle,
-                                            backgroundColor: '#111b21',
-                                            border: '1px dashed rgba(0, 229, 255, 0.3)',
-                                            flexDirection: 'column',
-                                            gap: '12px',
-                                            padding: '16px',
-                                            boxSizing: 'border-box'
-                                        }}
-                                    >
-                                        <CallingAnimation>
-                                            <AvatarImg
-                                                src={callerAvatar}
-                                                alt={callerName}
-                                                onError={e => { e.currentTarget.src = avatarFallback(callerName); }}
-                                                style={{ width: isMobile ? '68px' : '76px', height: isMobile ? '68px' : '76px', borderRadius: '50%', border: '2.5px solid #00e5ff', objectFit: 'cover' }}
-                                            />
-                                        </CallingAnimation>
-                                        <span style={{ color: '#00e5ff', fontSize: '0.86rem', fontWeight: '500', textAlign: 'center' }}>Waiting for others to join…</span>
-                                    </div>
-                                ) : (
-                                    groupParticipants.map(peer => (
-                                        <div
-                                            key={peer.socketId}
-                                            style={{
-                                                ...baseTileStyle,
-                                                border: '1px solid rgba(255, 255, 255, 0.12)'
-                                            }}
-                                        >
-                                            <video
-                                                autoPlay
-                                                playsInline
-                                                ref={el => {
-                                                    if (el && peer.stream && el.srcObject !== peer.stream) {
-                                                        el.srcObject = peer.stream;
-                                                        el.play().catch(() => {});
-                                                    }
-                                                }}
-                                                style={{
-                                                    width: '100%',
-                                                    height: '100%',
-                                                    objectFit: isMobile ? 'cover' : 'contain',
-                                                    objectPosition: 'center top',
-                                                    display: peer.isVideo ? 'block' : 'none'
-                                                }}
-                                            />
-                                            {!peer.isVideo && (
-                                                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', padding: '12px', textAlign: 'center' }}>
-                                                    <img
-                                                        src={peer.avatarUrl || '/default-avatar.svg'}
-                                                        alt={peer.name}
-                                                        onError={e => { e.currentTarget.src = '/default-avatar.svg'; }}
-                                                        style={{ width: isMobile ? '58px' : '70px', height: isMobile ? '58px' : '70px', borderRadius: '50%', objectFit: 'cover', border: '2px solid #00e5ff' }}
-                                                    />
-                                                    <span style={{ color: '#ffffff', fontWeight: 600, fontSize: isMobile ? '0.8rem' : '0.9rem', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{peer.name}</span>
-                                                </div>
-                                            )}
-                                            <audio
-                                                autoPlay
-                                                playsInline
-                                                ref={el => {
-                                                    if (el && peer.stream && el.srcObject !== peer.stream) {
-                                                        el.srcObject = peer.stream;
-                                                        el.play().catch(() => {});
-                                                    }
-                                                }}
-                                            />
-                                            <div style={labelStyle}>
-                                                {peer.name}
-                                            </div>
-                                        </div>
-                                    ))
-                                );
-
-                                // WhatsApp mobile layout: remote participants on top, You on bottom
-                                return (
-                                    <div style={gridStyle}>
-                                        {isMobile ? (
-                                            <>
-                                                {remoteTiles}
-                                                {localTile}
-                                            </>
-                                        ) : (
-                                            <>
-                                                {localTile}
-                                                {remoteTiles}
-                                            </>
-                                        )}
+                                    }}>
+                                        {renderLocalTile()}
+                                        {groupParticipants.length === 0 ? renderWaitingTile() : groupParticipants.map(peer => renderPeerTile(peer))}
                                     </div>
                                 );
                             })()

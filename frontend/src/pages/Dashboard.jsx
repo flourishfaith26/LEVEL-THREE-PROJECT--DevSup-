@@ -1039,7 +1039,7 @@ const WaveBar = styled('div', {
     }
 });
 
-const VoiceRecordingIndicator = ({ time }) => {
+const VoiceRecordingIndicator = ({ time, isPaused, onPauseToggle, onDiscard }) => {
     const formatTime = (seconds) => {
         const m = Math.floor(seconds / 60);
         const s = seconds % 60;
@@ -1047,17 +1047,66 @@ const VoiceRecordingIndicator = ({ time }) => {
     };
 
     return (
-        <div style={{ flex: 1, padding: '0 20px', display: 'flex', alignItems: 'center', gap: '16px', backgroundColor: 'var(--colors-bg)', borderRadius: '24px', minHeight: '48px', overflow: 'hidden' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <div style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: 'var(--colors-danger)', animation: `${pulseAnimation} 1.5s infinite` }} />
-                <span style={{ fontWeight: '500', fontVariantNumeric: 'tabular-nums', fontSize: '0.9rem', color: '#94A3B8' }}>{formatTime(time)}</span>
+        <div style={{ flex: 1, padding: '0 10px 0 12px', display: 'flex', alignItems: 'center', gap: '10px', backgroundColor: 'var(--colors-bg)', borderRadius: '24px', minHeight: '46px', overflow: 'hidden' }}>
+            <button
+                type="button"
+                onClick={onDiscard}
+                title="Delete voice note"
+                style={{
+                    background: 'transparent',
+                    border: 'none',
+                    color: '#ef4444',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: '6px',
+                    borderRadius: '50%',
+                    cursor: 'pointer',
+                    flexShrink: 0
+                }}
+            >
+                <Trash2 size={18} />
+            </button>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                <div style={{
+                    width: '8px',
+                    height: '8px',
+                    borderRadius: '50%',
+                    backgroundColor: isPaused ? '#f59e0b' : 'var(--colors-danger)',
+                    animation: isPaused ? 'none' : `${pulseAnimation} 1.5s infinite`
+                }} />
+                <span style={{ fontWeight: '500', fontVariantNumeric: 'tabular-nums', fontSize: '0.88rem', color: isPaused ? '#f59e0b' : '#e2e8f0' }}>
+                    {formatTime(time)}
+                </span>
             </div>
 
-            <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: '24px', opacity: 0.7 }}>
-                {Array.from({ length: 40 }).map((_, i) => (
-                    <WaveBar key={i} delay={i % 5} />
+            <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: '22px', opacity: isPaused ? 0.35 : 0.75, overflow: 'hidden', gap: '2px' }}>
+                {Array.from({ length: 24 }).map((_, i) => (
+                    <WaveBar key={i} delay={i % 5} style={isPaused ? { animationPlayState: 'paused' } : undefined} />
                 ))}
             </div>
+
+            <button
+                type="button"
+                onClick={onPauseToggle}
+                title={isPaused ? 'Resume recording' : 'Pause recording'}
+                style={{
+                    background: 'rgba(255, 255, 255, 0.08)',
+                    border: '1px solid rgba(255, 255, 255, 0.14)',
+                    color: isPaused ? '#00e5ff' : '#f8fafc',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    width: '32px',
+                    height: '32px',
+                    borderRadius: '50%',
+                    cursor: 'pointer',
+                    flexShrink: 0
+                }}
+            >
+                {isPaused ? <Play size={14} fill="currentColor" /> : <Pause size={14} fill="currentColor" />}
+            </button>
         </div>
     );
 };
@@ -2348,8 +2397,11 @@ export default function Dashboard() {
     const [chatUploadPreview, setChatUploadPreview] = useState(null);
     const [chatUploadCaption, setChatUploadCaption] = useState('');
     const [isRecording, setIsRecording] = useState(false);
+    const [isRecordingPaused, setIsRecordingPaused] = useState(false);
     const mediaRecorderRef = useRef(null);
     const audioChunksRef = useRef([]);
+    const shouldDiscardRecordingRef = useRef(false);
+    const recordingTimeRef = useRef(0);
     const [recordingTime, setRecordingTime] = useState(0);
     const recordingIntervalRef = useRef(null);
     // Modal State
@@ -4584,6 +4636,8 @@ export default function Dashboard() {
             const mediaRecorder = new MediaRecorder(stream);
             mediaRecorderRef.current = mediaRecorder;
             audioChunksRef.current = [];
+            shouldDiscardRecordingRef.current = false;
+            recordingTimeRef.current = 0;
 
             mediaRecorder.ondataavailable = (event) => {
                 if (event.data.size > 0) {
@@ -4592,7 +4646,19 @@ export default function Dashboard() {
             };
 
             mediaRecorder.onstop = async () => {
+                if (recordingIntervalRef.current) {
+                    clearInterval(recordingIntervalRef.current);
+                    recordingIntervalRef.current = null;
+                }
+                const discarded = shouldDiscardRecordingRef.current;
+                shouldDiscardRecordingRef.current = false;
+                if (discarded || audioChunksRef.current.length === 0) {
+                    audioChunksRef.current = [];
+                    return;
+                }
+
                 const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+                audioChunksRef.current = [];
                 const audioFile = new File([audioBlob], 'voice_note.webm', { type: 'audio/webm' });
 
                 if (!socket || !mongoUserId || !activeConversationId) return;
@@ -4611,7 +4677,7 @@ export default function Dashboard() {
                     if (!res.ok) throw new Error('Failed to upload audio');
 
                     const data = await res.json();
-                    const durSec = Math.max(1, recordingTime);
+                    const durSec = Math.max(1, recordingTimeRef.current);
                     const finalAudioUrl = data.fileUrl ? `${data.fileUrl}#duration=${durSec}` : '';
 
                     const messagePayload = {
@@ -4635,9 +4701,14 @@ export default function Dashboard() {
 
             mediaRecorder.start();
             setIsRecording(true);
+            setIsRecordingPaused(false);
             setRecordingTime(0);
             recordingIntervalRef.current = setInterval(() => {
-                setRecordingTime(prev => prev + 1);
+                setRecordingTime(prev => {
+                    const next = prev + 1;
+                    recordingTimeRef.current = next;
+                    return next;
+                });
             }, 1000);
         } catch (error) {
             console.error('Error accessing microphone:', error);
@@ -4645,13 +4716,77 @@ export default function Dashboard() {
         }
     };
 
-    const stopRecording = () => {
-        if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
-            mediaRecorderRef.current.stop();
-            mediaRecorderRef.current.stream.getTracks().forEach(track => track.stop());
-            setIsRecording(false);
+    const pauseRecording = () => {
+        const mr = mediaRecorderRef.current;
+        if (!mr || mr.state !== 'recording') return;
+        try {
+            mr.pause();
             if (recordingIntervalRef.current) {
                 clearInterval(recordingIntervalRef.current);
+                recordingIntervalRef.current = null;
+            }
+            setIsRecordingPaused(true);
+        } catch (error) {
+            console.error('Error pausing recording:', error);
+        }
+    };
+
+    const resumeRecording = () => {
+        const mr = mediaRecorderRef.current;
+        if (!mr || mr.state !== 'paused') return;
+        try {
+            mr.resume();
+            setIsRecordingPaused(false);
+            if (!recordingIntervalRef.current) {
+                recordingIntervalRef.current = setInterval(() => {
+                    setRecordingTime(prev => {
+                        const next = prev + 1;
+                        recordingTimeRef.current = next;
+                        return next;
+                    });
+                }, 1000);
+            }
+        } catch (error) {
+            console.error('Error resuming recording:', error);
+        }
+    };
+
+    const cancelRecording = () => {
+        shouldDiscardRecordingRef.current = true;
+        if (recordingIntervalRef.current) {
+            clearInterval(recordingIntervalRef.current);
+            recordingIntervalRef.current = null;
+        }
+        const mr = mediaRecorderRef.current;
+        if (mr) {
+            try {
+                if (mr.state === 'recording' || mr.state === 'paused') {
+                    mr.stop();
+                }
+            } catch {}
+            try {
+                mr.stream?.getTracks().forEach(track => track.stop());
+            } catch {}
+            mediaRecorderRef.current = null;
+        }
+        audioChunksRef.current = [];
+        recordingTimeRef.current = 0;
+        setRecordingTime(0);
+        setIsRecordingPaused(false);
+        setIsRecording(false);
+    };
+
+    const stopRecording = () => {
+        const mr = mediaRecorderRef.current;
+        if (mr && (mr.state === 'recording' || mr.state === 'paused')) {
+            shouldDiscardRecordingRef.current = false;
+            mr.stop();
+            mr.stream?.getTracks().forEach(track => track.stop());
+            setIsRecording(false);
+            setIsRecordingPaused(false);
+            if (recordingIntervalRef.current) {
+                clearInterval(recordingIntervalRef.current);
+                recordingIntervalRef.current = null;
             }
         }
     };
@@ -8301,7 +8436,7 @@ export default function Dashboard() {
                                                 </div>
                                             ) : (
                                                 <>
-                                                    {messageInput.includes('@devsup-ai') && (
+                                                    {!isMobileViewport && messageInput.includes('@devsup-ai') && (
                                                         <div style={{
                                                             display: 'flex',
                                                             alignItems: 'center',
@@ -8395,11 +8530,16 @@ export default function Dashboard() {
                                                     </IconButton>
 
                                                     {isRecording ? (
-                                                        <VoiceRecordingIndicator time={recordingTime} />
+                                                        <VoiceRecordingIndicator
+                                                            time={recordingTime}
+                                                            isPaused={isRecordingPaused}
+                                                            onPauseToggle={isRecordingPaused ? resumeRecording : pauseRecording}
+                                                            onDiscard={cancelRecording}
+                                                        />
                                                     ) : (
                                                         <Input
                                                             ref={inputRef}
-                                                            placeholder="Message, code snippet, or ask @devsup-ai..."
+                                                            placeholder={isMobileViewport ? 'Message' : 'Message, code snippet, or ask @devsup-ai...'}
                                                             value={messageInput}
                                                             onChange={handleInputChange}
                                                             onKeyDown={handleKeyDown}
@@ -8414,12 +8554,11 @@ export default function Dashboard() {
                                                     ) : (
                                                         <SendButton
                                                             type="button"
-                                                            title={isRecording ? "Stop Recording" : "Record Voice Note"}
+                                                            title={isRecording ? 'Send Voice Note' : 'Record Voice Note'}
                                                             onClick={isRecording ? stopRecording : startRecording}
                                                             disabled={isUploading}
-                                                            style={isRecording ? { backgroundColor: 'var(--colors-danger)' } : {}}
                                                         >
-                                                            {isRecording ? <Square size={20} /> : <CustomMicIcon size={20} />}
+                                                            {isRecording ? <SendIcon /> : <CustomMicIcon size={20} />}
                                                         </SendButton>
                                                     )}
                                                 </InputArea>
