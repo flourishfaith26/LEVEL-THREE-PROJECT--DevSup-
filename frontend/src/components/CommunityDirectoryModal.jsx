@@ -98,15 +98,15 @@ export default function CommunityDirectoryModal({
 
             if (res.ok) {
                 const data = await res.json();
-                showToast?.(`Joined #${community.name}!`);
+                showToast?.(`Following #${community.name}!`);
                 onOpenConversation?.(community._id);
                 onClose();
             } else {
-                showToast?.('Could not join community.');
+                showToast?.('Could not follow channel.');
             }
         } catch (err) {
             console.error('Join error:', err);
-            showToast?.('Error joining community.');
+            showToast?.('Error following channel.');
         } finally {
             setJoiningId(null);
         }
@@ -163,10 +163,10 @@ export default function CommunityDirectoryModal({
                         <Compass size={24} color="#06B6D4" />
                         <div>
                             <h2 style={{ fontSize: '1.2rem', fontWeight: '800', margin: 0, color: '#FFF' }}>
-                                Explore Public Developer Communities
+                                Find Public Channels
                             </h2>
                             <div style={{ fontSize: '0.78rem', color: '#94A3B8', marginTop: '2px' }}>
-                                Discover active engineering channels, ask architectural questions, and connect with developers worldwide.
+                                Discover and follow broadcast channels to get updates, react, and share posts.
                             </div>
                         </div>
                     </div>
@@ -268,10 +268,10 @@ export default function CommunityDirectoryModal({
                         <div style={{ textAlign: 'center', padding: '40px 0', color: '#94A3B8' }}>
                             <Hash size={32} style={{ margin: '0 auto 12px', opacity: 0.5 }} />
                             <div style={{ fontSize: '1rem', fontWeight: 600, color: '#E2E8F0', marginBottom: '6px' }}>
-                                {searchQuery ? `No public communities match "${searchQuery}"` : 'No public communities found'}
+                                {searchQuery ? `No public channels match "${searchQuery}"` : 'No public channels found'}
                             </div>
                             <div style={{ fontSize: '0.82rem', color: '#64748B' }}>
-                                {searchQuery ? 'Try searching for another topic or keyword.' : 'Only user-created communities appear here. Create a new community to get started!'}
+                                {searchQuery ? 'Try searching for another topic or keyword.' : 'Only user-created channels appear here. Create a new channel to get started!'}
                             </div>
                         </div>
                     ) : (
@@ -322,7 +322,7 @@ export default function CommunityDirectoryModal({
                                                     gap: '4px'
                                                 }}>
                                                     <Users size={12} />
-                                                    {community.participants?.length || 1} members
+                                                    {community.participants?.length || 1} {(community.participants?.length || 1) === 1 ? 'follower' : 'followers'}
                                                 </span>
                                             </div>
 
@@ -332,7 +332,7 @@ export default function CommunityDirectoryModal({
                                                 marginTop: '4px',
                                                 lineHeight: '1.4'
                                             }}>
-                                                {community.description || 'Open developer community.'}
+                                                {community.description || 'Public broadcast channel.'}
                                             </div>
 
                                             {community.tags && community.tags.length > 0 && (
@@ -391,7 +391,7 @@ export default function CommunityDirectoryModal({
                                                 gap: '6px'
                                             }}
                                         >
-                                            <span>{isMember ? 'Open Chat' : (isJoining ? 'Joining...' : 'Join Channel')}</span>
+                                            <span>{isMember ? 'Open Channel' : (isJoining ? 'Following...' : 'Follow Channel')}</span>
                                             <ArrowRight size={14} />
                                         </button>
                                     </div>

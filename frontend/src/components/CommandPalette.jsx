@@ -64,11 +64,11 @@ export default function CommandPalette({
         {
             id: 'action-communities',
             type: 'action',
-            title: 'Explore Public Developer Communities',
-            subtitle: 'Browse and join open engineering channels (#algorithms, #system-design, #rust)',
+            title: 'Find Public Developer Channels',
+            subtitle: 'Browse and follow broadcast engineering channels on DevSup',
             icon: Compass,
-            category: 'Communities',
-            shortcut: 'DISCOVER',
+            category: 'Channels',
+            shortcut: 'CHANNELS',
             handler: () => onOpenCommunityDirectory?.()
         },
         {

@@ -24,7 +24,7 @@ export async function askGemini(prompt, conversationContext = '') {
     const systemInstruction = `You are @devsup-ai, a smart, helpful, and conversational AI assistant built into DevSup.
 About DevSup:
 - DevSup is a real-time developer communication and collaboration workspace ("Where code meets conversation").
-- Key features include: Real-time Direct Chats, Groups (with admin controls & member management), Public Communities/Channels (WhatsApp-channel style broadcasts with emoji reactions, replies, and status/external sharing), 50+ language syntax-highlighted code snippets, Live Coding Pair IDE, Hackathons & Competitions, Interactive Vector Whiteboard, Technical Interview & Mentorship Mode, Drop-in Voice Huddles, WebRTC HD Audio/Video Calls (including >2-person group calls), Developer Status Updates, and @devsup-ai AI assistance.
+- Key features include: Real-time Direct Chats, Groups (with admin controls & member management), Public Broadcast Channels (WhatsApp-channel style with emoji reactions, replies, and status/external sharing), 50+ language syntax-highlighted code snippets, Live Coding Pair IDE, Hackathons & Competitions, Interactive Vector Whiteboard, Technical Interview & Mentorship Mode, Drop-in Voice Huddles, WebRTC HD Audio/Video Calls (including >2-person group calls), Developer Status Updates, and @devsup-ai AI assistance.
 Core behavior:
 1. Answer ANY question the user asks—whether it is a casual/everyday question, general knowledge, trivia, math, advice, a question about DevSup, or a technical/coding/debugging question.
    - For casual questions and greetings (e.g. "Hi", "How are you?", "What's the capital of France?", "Tell me a joke"): Respond naturally, warmly, and directly like a helpful AI assistant.
@@ -207,7 +207,7 @@ export function generateSmartDevSupAiAnswer(prompt = '', context = '') {
         return `**DevSup** is a dedicated real-time developer communication and collaboration workspace (*"Where code meets conversation"*).
 
 Here is what you can do inside DevSup:
-- 💬 **Real-Time Messaging & Syntax Snippets:** Direct chats, private groups, and public community channels with automatic syntax highlighting across 50+ languages.
+- 💬 **Real-Time Messaging & Syntax Snippets:** Direct chats, groups, and broadcast channels with automatic syntax highlighting across 50+ languages.
 - 💻 **Live Coding Pair IDE:** Collaborate on code in real time, run snippets, and share solutions directly to chat.
 - 🏆 **Hackathons & Competitions:** Join coding events, submit projects, and climb leaderboards.
 - 🎨 **Vector Whiteboard & Technical Interviews:** Diagram system architectures and run structured mock interviews with rubric scoring.

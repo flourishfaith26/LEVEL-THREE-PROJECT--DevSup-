@@ -3267,7 +3267,7 @@ export default function Dashboard() {
         if (forcedType) {
             setConvType(forcedType);
         } else if (activeTab === 'communities') {
-            setConvType(communitySectionTab === 'groups' ? 'group' : 'community');
+            setConvType('channel');
         } else {
             setConvType('direct');
         }
@@ -3398,9 +3398,9 @@ export default function Dashboard() {
 
     const handleCreateConversation = async () => {
         if (isCreatingConvRef.current) return;
-        const isCommunity = convType === 'community';
-        if (!isCommunity && selectedUsers.length === 0) return;
-        if ((convType === 'group' || isCommunity) && !convName.trim()) return;
+        const isChannel = convType === 'channel' || convType === 'community';
+        if (!isChannel && selectedUsers.length === 0) return;
+        if ((convType === 'group' || isChannel) && !convName.trim()) return;
 
         if (convType === 'direct') {
             const existing = conversations.find(c => 
@@ -3426,13 +3426,13 @@ export default function Dashboard() {
                     'Content-Type': 'application/json'
                 },
                 body: JSON.stringify({
-                    type: isCommunity ? 'group' : convType,
-                    isPublic: isCommunity,
-                    groupType: isCommunity ? 'community' : 'group',
-                    name: (convType === 'group' || isCommunity) ? convName.trim() : undefined,
-                    description: (convType === 'group' || isCommunity) ? convDescription.trim() : undefined,
-                    avatarUrl: (convType === 'group' || isCommunity) ? convAvatarUrl : undefined,
-                    participantIds: isCommunity ? [mongoUserId] : [mongoUserId, ...selectedUsers]
+                    type: isChannel ? 'group' : convType,
+                    isPublic: isChannel,
+                    groupType: isChannel ? 'channel' : 'group',
+                    name: (convType === 'group' || isChannel) ? convName.trim() : undefined,
+                    description: (convType === 'group' || isChannel) ? convDescription.trim() : undefined,
+                    avatarUrl: (convType === 'group' || isChannel) ? convAvatarUrl : undefined,
+                    participantIds: isChannel ? [mongoUserId] : [mongoUserId, ...selectedUsers]
                 })
             });
 
@@ -3447,15 +3447,8 @@ export default function Dashboard() {
                 return [newConv, ...prev];
             });
 
-            if (isCommunity) {
+            if (isChannel) {
                 setActiveTab('communities');
-                setCommunitySectionTab('communities');
-            } else if (convType === 'group') {
-                if (activeTab === 'communities') {
-                    setCommunitySectionTab('groups');
-                } else {
-                    setActiveTab('chats');
-                }
             } else {
                 setActiveTab('chats');
             }
@@ -3463,7 +3456,7 @@ export default function Dashboard() {
             setIsModalOpen(false);
             setActiveConversationId(newConv._id);
             setActiveConversation(newConv);
-            showToast(isCommunity ? 'Community created and published!' : (convType === 'group' ? 'Group created successfully!' : 'Conversation started!'));
+            showToast(isChannel ? 'Channel created and published!' : (convType === 'group' ? 'Group created successfully!' : 'Conversation started!'));
             setConvName('');
             setConvDescription('');
             setConvAvatarUrl('');
@@ -3825,8 +3818,8 @@ export default function Dashboard() {
         if (e && e.preventDefault) e.preventDefault();
         if (isSendingMessageRef.current) return;
         if (isChannelSubscriberOnly) {
-            showToast(activeConversation?.groupType === 'community'
-                ? 'Only community admins can post updates in this channel.'
+            showToast((activeConversation?.groupType === 'channel' || activeConversation?.groupType === 'community')
+                ? 'Only channel admins can post updates in this channel.'
                 : 'Only group admins can send messages in this group.');
             return;
         }
@@ -4667,7 +4660,7 @@ export default function Dashboard() {
         directChatPartner &&
         currentUserData?.blockedUsers?.some(u => String(u._id || u) === String(directChatPartner._id || directChatPartner))
     );
-    const isCommunityChannel = activeConversation?.type === 'group' && activeConversation?.groupType === 'community';
+    const isCommunityChannel = activeConversation?.type === 'group' && (activeConversation?.groupType === 'channel' || activeConversation?.groupType === 'community');
     const isGroupOrCommunityAdmin = activeConversation?.type === 'group' && (
         (Array.isArray(activeConversation?.admins) && activeConversation.admins.some(a => String(a?._id || a) === String(mongoUserId))) ||
         (Array.isArray(activeConversation?.participants) && activeConversation.participants.length > 0 && String(activeConversation.participants[0]?._id || activeConversation.participants[0]) === String(mongoUserId))
@@ -5122,9 +5115,9 @@ export default function Dashboard() {
                     <NavRailItem
                         active={activeTab === 'communities'}
                         onClick={() => handleTabChange('communities')}
-                        title="Communities"
+                        title="Channels"
                     >
-                        <Users size={22} />
+                        <Radio size={22} />
                     </NavRailItem>
                     <NavRailItem active={activeTab === 'calls'} onClick={() => handleTabChange('calls')} title="Calls">
                         <Phone size={22} />
@@ -5348,7 +5341,7 @@ export default function Dashboard() {
                                         </IconButton>
                                     </div>
                                 ) : <div style={{ display: 'flex', gap: '8px' }}>
-                                    <IconButton title="Explore Public Communities" onClick={() => setIsCommunityDirectoryOpen(true)} style={{ backgroundColor: 'var(--colors-surface)', color: '#06B6D4' }}>
+                                    <IconButton title="Find Channels" onClick={() => setIsCommunityDirectoryOpen(true)} style={{ backgroundColor: 'var(--colors-surface)', color: '#06B6D4' }}>
                                         <Compass size={19} />
                                     </IconButton>
                                     <IconButton title="New Chat" onClick={openCreateModal} style={{ backgroundColor: 'var(--colors-surface)', color: 'var(--colors-textMain)' }}>
@@ -5367,7 +5360,7 @@ export default function Dashboard() {
                                                 <ContextMenuContainer style={{ top: '100%', right: 0, marginTop: '12px', zIndex: 2000 }}>
                                                     <ContextMenuItem onClick={() => { setIsCommunityDirectoryOpen(true); setIsChatsMenuOpen(false); }}>
                                                         <Compass size={18} color="#06B6D4" style={{ opacity: 0.9 }} />
-                                                        Explore communities
+                                                        Find channels
                                                     </ContextMenuItem>
                                                     <ContextMenuItem onClick={() => { openCreateModal('group'); setIsChatsMenuOpen(false); }}>
                                                         <Users size={18} style={{ opacity: 0.8 }} />
@@ -5440,7 +5433,7 @@ export default function Dashboard() {
                         </div>
 
                         {conversations.filter(c => {
-                            if (c.type === 'group' && c.groupType === 'community') return false;
+                            if (c.type === 'group' && (c.groupType === 'channel' || c.groupType === 'community')) return false;
                             if (!chatSearchQuery) return true;
                             const isGroup = c.type === 'group';
                             const otherParticipant = !isGroup ? c.participants?.find(p => p._id !== mongoUserId) : null;
@@ -5473,7 +5466,7 @@ export default function Dashboard() {
                             )
                         ) : (
                             [...conversations].filter(c => {
-                                if (c.type === 'group' && c.groupType === 'community') return false;
+                                if (c.type === 'group' && (c.groupType === 'channel' || c.groupType === 'community')) return false;
                                 if (!chatSearchQuery) return true;
                                 const isGroup = c.type === 'group';
                                 const otherParticipant = !isGroup ? c.participants?.find(p => p._id !== mongoUserId) : null;
@@ -5624,11 +5617,11 @@ export default function Dashboard() {
                         <div style={{ padding: '8px 20px 12px' }}>
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', marginBottom: '16px' }}>
                                 <h2 style={{ fontSize: '1.45rem', margin: 0, fontWeight: '700', color: 'var(--colors-textMain)' }}>
-                                    {isChatsSelectionMode ? `${selectedChats.length} selected` : 'Communities & Groups'}
+                                    {isChatsSelectionMode ? `${selectedChats.length} selected` : 'Channels'}
                                 </h2>
                                 {isChatsSelectionMode ? (
                                     <div style={{ display: 'flex', gap: '8px' }}>
-                                        <IconButton title="Leave selected communities" onClick={deleteSelectedChats} disabled={!selectedChats.length} style={{ color: '#ff6b6b', backgroundColor: '#2a3942', width: '40px', height: '40px', opacity: selectedChats.length ? 1 : 0.45 }}>
+                                        <IconButton title="Unfollow selected channels" onClick={deleteSelectedChats} disabled={!selectedChats.length} style={{ color: '#ff6b6b', backgroundColor: '#2a3942', width: '40px', height: '40px', opacity: selectedChats.length ? 1 : 0.45 }}>
                                             <Trash2 size={20} />
                                         </IconButton>
                                         <IconButton title="Cancel selection" onClick={cancelChatSelection} style={{ color: '#d1d7db', backgroundColor: '#2a3942', width: '40px', height: '40px' }}>
@@ -5636,13 +5629,10 @@ export default function Dashboard() {
                                         </IconButton>
                                     </div>
                                 ) : <div style={{ display: 'flex', gap: '8px' }}>
-                                    <IconButton title="Explore Public Communities" onClick={() => setIsCommunityDirectoryOpen(true)} style={{ backgroundColor: 'var(--colors-surface)', color: '#06B6D4' }}>
+                                    <IconButton title="Find Channels" onClick={() => setIsCommunityDirectoryOpen(true)} style={{ backgroundColor: 'var(--colors-surface)', color: '#06B6D4' }}>
                                         <Compass size={19} />
                                     </IconButton>
-                                    <IconButton title="Create Community or Group" onClick={() => { 
-                                        if (communitySectionTab === 'groups') openCreateModal('group');
-                                        else openCreateModal('community'); 
-                                    }} style={{ backgroundColor: 'var(--colors-surface)', color: 'var(--colors-textMain)' }}>
+                                    <IconButton title="Create Channel" onClick={() => { openCreateModal('channel'); }} style={{ backgroundColor: 'var(--colors-surface)', color: 'var(--colors-textMain)' }}>
                                         <Plus size={20} />
                                     </IconButton>
                                     <div style={{ position: 'relative' }}>
@@ -5658,19 +5648,15 @@ export default function Dashboard() {
                                                 <ContextMenuContainer style={{ top: '100%', right: 0, marginTop: '12px', zIndex: 2000 }}>
                                                     <ContextMenuItem onClick={() => { setIsCommunityDirectoryOpen(true); setIsChatsMenuOpen(false); }}>
                                                         <Compass size={18} color="#06B6D4" style={{ opacity: 0.9 }} />
-                                                        Explore public communities
+                                                        Find channels
                                                     </ContextMenuItem>
-                                                    <ContextMenuItem onClick={() => { openCreateModal('community'); setIsChatsMenuOpen(false); }}>
+                                                    <ContextMenuItem onClick={() => { openCreateModal('channel'); setIsChatsMenuOpen(false); }}>
                                                         <Plus size={18} style={{ opacity: 0.8 }} />
-                                                        Create community
-                                                    </ContextMenuItem>
-                                                    <ContextMenuItem onClick={() => { openCreateModal('group'); setIsChatsMenuOpen(false); }}>
-                                                        <Users size={18} style={{ opacity: 0.8 }} />
-                                                        Create group
+                                                        Create channel
                                                     </ContextMenuItem>
                                                     <ContextMenuItem onClick={() => { setIsChatsSelectionMode(true); setSelectedChats([]); setIsChatsMenuOpen(false); }}>
                                                         <CheckSquare size={18} style={{ opacity: 0.8 }} />
-                                                        Select communities
+                                                        Select channels
                                                     </ContextMenuItem>
                                                     <ContextMenuItem onClick={() => { handleTabChange('settings'); setIsChatsMenuOpen(false); }}>
                                                         <Settings size={18} style={{ opacity: 0.8 }} />
@@ -5693,12 +5679,12 @@ export default function Dashboard() {
                                 padding: '8px 12px', 
                                 borderRadius: '8px', 
                                 gap: '12px',
-                                marginBottom: '10px'
+                                marginBottom: '12px'
                             }}>
                                 <Search size={18} color="var(--colors-textMuted)" />
                                 <input 
                                     type="text" 
-                                    placeholder={communitySectionTab === 'groups' ? "Search groups..." : communitySectionTab === 'communities' ? "Search communities..." : "Search communities & groups..."}
+                                    placeholder="Search channels..."
                                     value={chatSearchQuery}
                                     onChange={(e) => setChatSearchQuery(e.target.value)}
                                     style={{ 
@@ -5711,68 +5697,11 @@ export default function Dashboard() {
                                     }}
                                 />
                             </div>
-
-                            {/* Responsive Segmented Tabs: All, Communities, Groups */}
-                            <div style={{
-                                display: 'flex',
-                                gap: '6px',
-                                padding: '4px',
-                                backgroundColor: 'var(--colors-bg)',
-                                borderRadius: '10px',
-                                border: '1px solid var(--colors-border)',
-                                marginBottom: '8px'
-                            }}>
-                                {[
-                                    { id: 'all', label: 'All', count: conversations.filter(c => c.type === 'group').length },
-                                    { id: 'communities', label: 'Communities', count: conversations.filter(c => c.type === 'group' && c.groupType === 'community').length },
-                                    { id: 'groups', label: 'Groups', count: conversations.filter(c => c.type === 'group' && c.groupType !== 'community').length }
-                                ].map(tab => {
-                                    const isActive = communitySectionTab === tab.id;
-                                    return (
-                                        <button
-                                            key={tab.id}
-                                            type="button"
-                                            onClick={() => setCommunitySectionTab(tab.id)}
-                                            style={{
-                                                flex: 1,
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                justifyContent: 'center',
-                                                gap: '6px',
-                                                padding: '7px 4px',
-                                                border: isActive ? '1px solid var(--colors-accent)' : '1px solid transparent',
-                                                borderRadius: '8px',
-                                                backgroundColor: isActive ? 'var(--colors-surface)' : 'transparent',
-                                                color: isActive ? 'var(--colors-accent)' : 'var(--colors-textMuted)',
-                                                fontSize: '0.82rem',
-                                                fontWeight: isActive ? '700' : '500',
-                                                cursor: 'pointer',
-                                                transition: 'all 0.15s ease',
-                                                whiteSpace: 'nowrap'
-                                            }}
-                                        >
-                                            <span>{tab.label}</span>
-                                            <span style={{
-                                                fontSize: '0.72rem',
-                                                padding: '1px 6px',
-                                                borderRadius: '10px',
-                                                backgroundColor: isActive ? 'rgba(6, 182, 212, 0.2)' : 'rgba(255, 255, 255, 0.06)',
-                                                color: isActive ? 'var(--colors-accent)' : 'var(--colors-textMuted)',
-                                                fontWeight: '700'
-                                            }}>
-                                                {tab.count}
-                                            </span>
-                                        </button>
-                                    );
-                                })}
-                            </div>
                         </div>
 
                         {(() => {
                             const filteredList = [...conversations].filter(c => {
-                                if (c.type !== 'group') return false;
-                                if (communitySectionTab === 'communities' && c.groupType !== 'community') return false;
-                                if (communitySectionTab === 'groups' && c.groupType === 'community') return false;
+                                if (c.type !== 'group' || (c.groupType !== 'channel' && c.groupType !== 'community')) return false;
                                 if (!chatSearchQuery) return true;
                                 const q = chatSearchQuery.toLowerCase();
                                 return (c.name || '').toLowerCase().includes(q) || (c.description || '').toLowerCase().includes(q);
@@ -5782,45 +5711,17 @@ export default function Dashboard() {
                                 return chatSearchQuery.trim() ? (
                                     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '24px 20px', gap: '12px', textAlign: 'center' }}>
                                         <div style={{ color: 'var(--colors-textMuted)', fontSize: '0.9rem' }}>
-                                            No {communitySectionTab === 'communities' ? 'communities' : communitySectionTab === 'groups' ? 'groups' : 'communities or groups'} found matching "{chatSearchQuery}".
-                                        </div>
-                                        {communitySectionTab !== 'groups' && (
-                                            <button
-                                                type="button"
-                                                onClick={() => setIsCommunityDirectoryOpen(true)}
-                                                style={{
-                                                    padding: '8px 16px',
-                                                    borderRadius: '20px',
-                                                    backgroundColor: 'rgba(6, 182, 212, 0.15)',
-                                                    border: '1px solid #06B6D4',
-                                                    color: '#06B6D4',
-                                                    fontSize: '0.85rem',
-                                                    fontWeight: '600',
-                                                    cursor: 'pointer',
-                                                    display: 'flex',
-                                                    alignItems: 'center',
-                                                    gap: '6px'
-                                                }}
-                                            >
-                                                <Compass size={16} />
-                                                <span>Search Public Communities</span>
-                                            </button>
-                                        )}
-                                    </div>
-                                ) : communitySectionTab === 'groups' ? (
-                                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '32px 20px', gap: '16px', textAlign: 'center' }}>
-                                        <div style={{ color: 'var(--colors-textMuted)', fontSize: '0.9rem' }}>
-                                            You don't have any groups yet.
+                                            No followed channel found matching "{chatSearchQuery}".
                                         </div>
                                         <button
                                             type="button"
-                                            onClick={() => openCreateModal('group')}
+                                            onClick={() => setIsCommunityDirectoryOpen(true)}
                                             style={{
                                                 padding: '8px 16px',
                                                 borderRadius: '20px',
-                                                backgroundColor: 'var(--colors-accent)',
-                                                border: 'none',
-                                                color: '#fff',
+                                                backgroundColor: 'rgba(6, 182, 212, 0.15)',
+                                                border: '1px solid #06B6D4',
+                                                color: '#06B6D4',
                                                 fontSize: '0.85rem',
                                                 fontWeight: '600',
                                                 cursor: 'pointer',
@@ -5829,19 +5730,20 @@ export default function Dashboard() {
                                                 gap: '6px'
                                             }}
                                         >
-                                            <Plus size={16} />
-                                            <span>Create Group</span>
+                                            <Compass size={16} />
+                                            <span>Find Public Channels</span>
                                         </button>
                                     </div>
-                                ) : communitySectionTab === 'communities' ? (
+                                ) : (
                                     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '32px 20px', gap: '16px', textAlign: 'center' }}>
-                                        <div style={{ color: 'var(--colors-textMuted)', fontSize: '0.9rem' }}>
-                                            You haven't joined or created any communities yet.
+                                        <Radio size={40} color="var(--colors-accent)" style={{ opacity: 0.7 }} />
+                                        <div style={{ color: 'var(--colors-textMuted)', fontSize: '0.9rem', lineHeight: 1.5 }}>
+                                            Stay updated on topics that matter to you. Create a broadcast channel or find channels to follow.
                                         </div>
-                                        <div style={{ display: 'flex', gap: '10px' }}>
+                                        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', justifyContent: 'center' }}>
                                             <button
                                                 type="button"
-                                                onClick={() => openCreateModal('community')}
+                                                onClick={() => openCreateModal('channel')}
                                                 style={{
                                                     padding: '8px 16px',
                                                     borderRadius: '20px',
@@ -5857,7 +5759,7 @@ export default function Dashboard() {
                                                 }}
                                             >
                                                 <Plus size={16} />
-                                                <span>Create Community</span>
+                                                <span>Create Channel</span>
                                             </button>
                                             <button
                                                 type="button"
@@ -5877,55 +5779,7 @@ export default function Dashboard() {
                                                 }}
                                             >
                                                 <Compass size={16} />
-                                                <span>Explore</span>
-                                            </button>
-                                        </div>
-                                    </div>
-                                ) : (
-                                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '32px 20px', gap: '16px', textAlign: 'center' }}>
-                                        <div style={{ color: 'var(--colors-textMuted)', fontSize: '0.9rem' }}>
-                                            No communities or groups yet.
-                                        </div>
-                                        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', justifyContent: 'center' }}>
-                                            <button
-                                                type="button"
-                                                onClick={() => openCreateModal('community')}
-                                                style={{
-                                                    padding: '8px 16px',
-                                                    borderRadius: '20px',
-                                                    backgroundColor: 'var(--colors-accent)',
-                                                    border: 'none',
-                                                    color: '#fff',
-                                                    fontSize: '0.85rem',
-                                                    fontWeight: '600',
-                                                    cursor: 'pointer',
-                                                    display: 'flex',
-                                                    alignItems: 'center',
-                                                    gap: '6px'
-                                                }}
-                                            >
-                                                <Plus size={16} />
-                                                <span>Create Community</span>
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => openCreateModal('group')}
-                                                style={{
-                                                    padding: '8px 16px',
-                                                    borderRadius: '20px',
-                                                    backgroundColor: 'var(--colors-surface)',
-                                                    border: '1px solid var(--colors-border)',
-                                                    color: 'var(--colors-textMain)',
-                                                    fontSize: '0.85rem',
-                                                    fontWeight: '600',
-                                                    cursor: 'pointer',
-                                                    display: 'flex',
-                                                    alignItems: 'center',
-                                                    gap: '6px'
-                                                }}
-                                            >
-                                                <Users size={16} />
-                                                <span>Create Group</span>
+                                                <span>Find Channels</span>
                                             </button>
                                         </div>
                                     </div>
@@ -5933,7 +5787,7 @@ export default function Dashboard() {
                             }
 
                             return filteredList.sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt)).map(conv => {
-                                const isComm = conv.groupType === 'community';
+                                const isComm = true;
                                 const hasLiveCall = !!groupCallsSummary[conv._id];
                                 return (
                                 <ChannelItem
@@ -5978,7 +5832,7 @@ export default function Dashboard() {
                                         <SelectionCheck
                                             type="button"
                                             selected={selectedChats.includes(conv._id)}
-                                            aria-label={selectedChats.includes(conv._id) ? 'Deselect community' : 'Select community'}
+                                            aria-label={selectedChats.includes(conv._id) ? 'Deselect channel' : 'Select channel'}
                                             aria-pressed={selectedChats.includes(conv._id)}
                                             onClick={(e) => {
                                                 e.stopPropagation();
@@ -6014,7 +5868,7 @@ export default function Dashboard() {
                                                     letterSpacing: '0.5px',
                                                     flexShrink: 0
                                                 }}>
-                                                    {isComm ? '# Community' : '👥 Group'}
+                                                    {isComm ? 'Channel' : '👥 Group'}
                                                 </span>
                                                 {hasLiveCall && (
                                                     <span style={{
@@ -6346,7 +6200,7 @@ export default function Dashboard() {
                                             }}
                                         />
                                     )}
-                                    {activeConversation.type === 'group' && activeConversation.groupType !== 'community' && (
+                                    {activeConversation.type === 'group' && activeConversation.groupType !== 'channel' && activeConversation.groupType !== 'community' && (
                                         activeConversation.admins?.filter(Boolean).some(a => String(a?._id || a) === String(mongoUserId)) || 
                                         activeConversation.allowAnyMemberToAdd || 
                                         (!activeConversation.admins?.filter(Boolean).length && activeConversation.participants?.filter(Boolean).some(p => String(p?._id || p) === String(mongoUserId)))
@@ -7885,8 +7739,8 @@ export default function Dashboard() {
                                                                     </form>
                                                                 )}
 
-                                                                {/* Display Message Reactions - ONLY for communities */}
-                                                                {activeConversation?.groupType === 'community' && Array.isArray(msg.reactions) && msg.reactions.length > 0 && (
+                                                                {/* Display Message Reactions - ONLY for channels */}
+                                                                {(activeConversation?.groupType === 'channel' || activeConversation?.groupType === 'community') && Array.isArray(msg.reactions) && msg.reactions.length > 0 && (
                                                                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginTop: '6px' }}>
                                                                         {msg.reactions.map(r => {
                                                                             const hasReacted = (r.users || []).some(u => String(u?._id || u) === String(mongoUserId));
@@ -7921,8 +7775,8 @@ export default function Dashboard() {
                                                                     </div>
                                                                 )}
 
-                                                                {/* Community Interactive Action Bar: React, Comment/Reply, Share to Status, External Share - ONLY for communities */}
-                                                                {activeConversation?.groupType === 'community' && !msg.isDeletedForEveryone && !editingMessageId && (
+                                                                {/* Channel Interactive Action Bar: React, Comment/Reply, Share to Status, External Share - ONLY for channels */}
+                                                                {(activeConversation?.groupType === 'channel' || activeConversation?.groupType === 'community') && !msg.isDeletedForEveryone && !editingMessageId && (
                                                                     <div 
                                                                         onClick={e => e.stopPropagation()}
                                                                         style={{ 
@@ -8226,7 +8080,7 @@ export default function Dashboard() {
                                                     <Lock size={18} color="var(--colors-accent)" />
                                                     <span>
                                                         {isCommunityChannel
-                                                            ? 'Only community admins can post updates. You can react and share posts.'
+                                                            ? 'Only channel admins can post updates. You can react and share posts.'
                                                             : 'Only group admins can send messages in this group.'}
                                                     </span>
                                                 </div>
@@ -8723,15 +8577,15 @@ export default function Dashboard() {
                                         boxShadow: '0 0 40px rgba(6,182,212,0.15), inset 0 0 20px rgba(6,182,212,0.1)', position: 'relative', zIndex: 1
                                     }}>
                                         {activeTab === 'communities' ? 
-                                            <Users size={64} color="var(--colors-accent)" strokeWidth={1.5} style={{ filter: 'drop-shadow(0 0 8px rgba(6,182,212,0.5))' }} /> : 
+                                            <Radio size={64} color="var(--colors-accent)" strokeWidth={1.5} style={{ filter: 'drop-shadow(0 0 8px rgba(6,182,212,0.5))' }} /> : 
                                             <DevSupLogo size={70} />
                                         }
                                     </div>
                                     <h2 style={{ color: 'var(--colors-textMain)', fontSize: '2.5rem', marginBottom: '16px', fontWeight: '500', letterSpacing: '-0.5px', position: 'relative', zIndex: 1, textShadow: '0 2px 10px rgba(0,0,0,0.5)' }}>
-                                        {activeTab === 'communities' ? "Communities" : "Welcome to DevSup!"}
+                                        {activeTab === 'communities' ? "Channels" : "Welcome to DevSup!"}
                                     </h2>
                                     <p style={{ color: 'var(--colors-textMuted)', fontSize: '1.1rem', maxWidth: '400px', textAlign: 'center', lineHeight: '1.6', position: 'relative', zIndex: 1 }}>
-                                        {activeTab === 'communities' ? "Select a community or create a new one to get started." : "Click the + button in the sidebar to start a new conversation."}
+                                        {activeTab === 'communities' ? "Follow a channel to receive updates, or create your own broadcast channel." : "Click the + button in the sidebar to start a new chat or group."}
                                     </p>
                                 </div>
                             )
@@ -8905,7 +8759,7 @@ export default function Dashboard() {
                                         <X size={20} />
                                     </IconButton>
                                     <span style={{ fontSize: '1.1rem', color: 'var(--colors-textMain)', fontWeight: '500' }}>
-                                        {activeConversation.type === 'group' ? (activeConversation.groupType === 'community' ? 'Community Info' : 'Group Info') : 'Contact Info'}
+                                        {activeConversation.type === 'group' ? ((activeConversation.groupType === 'channel' || activeConversation.groupType === 'community') ? 'Channel Info' : 'Group Info') : 'Contact Info'}
                                     </span>
                                 </div>
 
@@ -8945,7 +8799,7 @@ export default function Dashboard() {
                                         )}
                                         {activeConversation.type === 'group' && (
                                             <span style={{ color: 'var(--colors-textMuted)', fontSize: '1rem', marginBottom: '16px' }}>
-                                                {activeConversation.groupType === 'community' ? 'Community Channel' : 'Group'} • {activeConversation.participants?.length || 0} {activeConversation.groupType === 'community' ? (activeConversation.participants?.length === 1 ? 'member' : 'members') : 'participants'}
+                                                {(activeConversation.groupType === 'channel' || activeConversation.groupType === 'community') ? 'Channel' : 'Group'} • {activeConversation.participants?.length || 0} {(activeConversation.groupType === 'channel' || activeConversation.groupType === 'community') ? (activeConversation.participants?.length === 1 ? 'follower' : 'followers') : 'participants'}
                                             </span>
                                         )}
                                         {(!activeConversation.type || activeConversation.type === 'direct') ? <span style={{ color: 'var(--colors-textMuted)', fontSize: '0.95rem', marginBottom: '16px' }}>{other?.techDiscipline || 'Available'}</span> : null}
@@ -9130,7 +8984,7 @@ export default function Dashboard() {
                                                                 {group.name || 'Group Chat'}
                                                             </span>
                                                             <span style={{ color: 'var(--colors-textMuted)', fontSize: '0.78rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                                                {group.groupType === 'community' ? 'Community' : 'Group'} • {memberCount} {memberCount === 1 ? 'member' : 'members'}
+                                                                {(group.groupType === 'channel' || group.groupType === 'community') ? 'Channel' : 'Group'} • {memberCount} {memberCount === 1 ? 'member' : 'members'}
                                                             </span>
                                                         </div>
                                                         <ChevronRight size={16} color="var(--colors-textMuted)" />
@@ -9148,7 +9002,7 @@ export default function Dashboard() {
                             <>
                                 <div style={{ padding: '24px 16px', backgroundColor: 'var(--colors-surface)', display: 'flex', flexDirection: 'column', gap: '16px' }}>
                                     <div style={{ color: 'var(--colors-accent)', fontSize: '0.9rem', fontWeight: 'bold', textTransform: 'uppercase' }}>
-                                        {isCommunityChannel ? 'Community Settings' : 'Group Settings'}
+                                        {isCommunityChannel ? 'Channel Settings' : 'Group Settings'}
                                     </div>
                                     {!isCommunityChannel && (
                                         <>
@@ -9234,7 +9088,7 @@ export default function Dashboard() {
                                     )}
                                     {isCommunityChannel && (
                                         <span style={{ fontSize: '0.82rem', color: 'var(--colors-textMuted)' }}>
-                                            Only admins can post updates in this community. Promote a member below to add another admin.
+                                            Only admins can post updates in this channel. Promote a follower below to add another admin.
                                         </span>
                                     )}
                                 </div>
@@ -9745,10 +9599,10 @@ export default function Dashboard() {
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                                 <h2 style={{ margin: 0, fontSize: '1.6rem', fontWeight: '800', color: 'var(--colors-textMain)' }}>
-                                    {convType === 'community' ? 'Create Community' : (convType === 'group' ? 'Create Group' : 'New Conversation')}
+                                    {(convType === 'channel' || convType === 'community') ? 'Create Channel' : (convType === 'group' ? 'Create Group' : 'New Conversation')}
                                 </h2>
                                 <span style={{ fontSize: '0.85rem', color: 'var(--colors-accent)', fontWeight: '600' }}>
-                                    {convType === 'community' ? 'Start a public community hub' : (convType === 'group' ? 'Start a group chat' : 'Start a direct chat')}
+                                    {(convType === 'channel' || convType === 'community') ? 'Create a channel to reach unlimited followers' : (convType === 'group' ? 'Start a group chat' : 'Start a direct chat')}
                                 </span>
                             </div>
                             <IconButton onClick={() => { setIsModalOpen(false); setUserSearchQuery(''); }} style={{ backgroundColor: 'var(--colors-bg)', border: '1px solid var(--colors-border)', width: '36px', height: '36px', borderRadius: '50%', color: 'var(--colors-textMuted)', transition: 'all 0.2s ease' }} onMouseEnter={(e) => { e.currentTarget.style.color = 'var(--colors-textMain)'; e.currentTarget.style.borderColor = 'var(--colors-textMuted)'; }} onMouseLeave={(e) => { e.currentTarget.style.color = 'var(--colors-textMuted)'; e.currentTarget.style.borderColor = 'var(--colors-border)'; }}>
@@ -9756,37 +9610,7 @@ export default function Dashboard() {
                             </IconButton>
                         </div>
 
-                        {activeTab === 'communities' ? (
-                            <div style={{ display: 'flex', gap: '8px', padding: '6px', backgroundColor: 'var(--colors-bg)', border: '1px solid var(--colors-border)', borderRadius: '12px' }}>
-                                <div
-                                    onClick={() => { setConvType('community'); setSelectedUsers([]); }}
-                                    style={{ flex: 1, padding: '10px', textAlign: 'center', cursor: 'pointer', borderRadius: '8px', backgroundColor: convType === 'community' ? 'var(--colors-surface)' : 'transparent', color: convType === 'community' ? 'var(--colors-accent)' : 'var(--colors-textMuted)', border: convType === 'community' ? '1px solid var(--colors-border)' : '1px solid transparent', transition: 'all 0.2s ease', fontWeight: convType === 'community' ? '600' : '500', boxShadow: convType === 'community' ? '0 2px 8px rgba(0,0,0,0.15)' : 'none' }}
-                                >
-                                    # Community Channel
-                                </div>
-                                <div
-                                    onClick={async () => { 
-                                        setConvType('group'); 
-                                        setSelectedUsers([]); 
-                                        setUserSearchQuery('');
-                                        setUserSearchResults([]);
-                                        if (allUsers.length === 0) {
-                                            try {
-                                                const token = await getAccessTokenSilently();
-                                                const res = await fetch(`${BACKEND_URL}/api/users`, { headers: { Authorization: `Bearer ${token}` } });
-                                                if (res.ok) {
-                                                    const users = await res.json();
-                                                    setAllUsers(users.filter(u => String(u._id) !== String(mongoUserId)));
-                                                }
-                                            } catch (err) { console.error('Failed to fetch users:', err); }
-                                        }
-                                    }}
-                                    style={{ flex: 1, padding: '10px', textAlign: 'center', cursor: 'pointer', borderRadius: '8px', backgroundColor: convType === 'group' ? 'var(--colors-surface)' : 'transparent', color: convType === 'group' ? 'var(--colors-accent)' : 'var(--colors-textMuted)', border: convType === 'group' ? '1px solid var(--colors-border)' : '1px solid transparent', transition: 'all 0.2s ease', fontWeight: convType === 'group' ? '600' : '500', boxShadow: convType === 'group' ? '0 2px 8px rgba(0,0,0,0.15)' : 'none' }}
-                                >
-                                    👥 Group Chat
-                                </div>
-                            </div>
-                        ) : (
+                        {convType !== 'channel' && convType !== 'community' && (
                             <div style={{ display: 'flex', gap: '8px', padding: '6px', backgroundColor: 'var(--colors-bg)', border: '1px solid var(--colors-border)', borderRadius: '12px' }}>
                                 <div
                                     onClick={() => { setConvType('direct'); setSelectedUsers([]); }}
@@ -9813,17 +9637,17 @@ export default function Dashboard() {
                                     }}
                                     style={{ flex: 1, padding: '10px', textAlign: 'center', cursor: 'pointer', borderRadius: '8px', backgroundColor: convType === 'group' ? 'var(--colors-surface)' : 'transparent', color: convType === 'group' ? 'var(--colors-accent)' : 'var(--colors-textMuted)', border: convType === 'group' ? '1px solid var(--colors-border)' : '1px solid transparent', transition: 'all 0.2s ease', fontWeight: convType === 'group' ? '600' : '500', boxShadow: convType === 'group' ? '0 2px 8px rgba(0,0,0,0.15)' : 'none' }}
                                 >
-                                    Group Channel
+                                    Group Chat
                                 </div>
                             </div>
                         )}
 
-                        {(convType === 'group' || convType === 'community') && (
+                        {(convType === 'group' || convType === 'channel' || convType === 'community') && (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                                 <div>
-                                    <Label style={{ marginBottom: '8px', display: 'block', fontSize: '0.9rem', color: 'var(--colors-textMuted)' }}>{convType === 'community' ? 'Community Name' : 'Group Name'}</Label>
+                                    <Label style={{ marginBottom: '8px', display: 'block', fontSize: '0.9rem', color: 'var(--colors-textMuted)' }}>{(convType === 'channel' || convType === 'community') ? 'Channel Name' : 'Group Name'}</Label>
                                     <ModalInput
-                                        placeholder={convType === 'community' ? "e.g. Open Source Contributors" : "e.g. Project Alpha"}
+                                        placeholder={(convType === 'channel' || convType === 'community') ? "e.g. DevSup Updates" : "e.g. Project Alpha"}
                                         value={convName}
                                         onChange={e => setConvName(e.target.value)}
                                         style={{ padding: '14px', borderRadius: '12px', border: '1px solid var(--colors-border)', backgroundColor: 'var(--colors-bg)', color: 'var(--colors-textMain)', transition: 'all 0.3s ease' }}
@@ -9834,7 +9658,7 @@ export default function Dashboard() {
                                 <div>
                                     <Label style={{ marginBottom: '8px', display: 'block', fontSize: '0.9rem', color: 'var(--colors-textMuted)' }}>Description <span style={{fontSize: '0.8rem', opacity: 0.7}}>(optional)</span></Label>
                                     <ModalInput
-                                        placeholder={convType === 'community' ? "What is this community about? Anyone can join and participate." : "What is this group about?"}
+                                        placeholder={(convType === 'channel' || convType === 'community') ? "Describe your channel. Followers can react and share your updates." : "What is this group about?"}
                                         value={convDescription}
                                         onChange={e => setConvDescription(e.target.value)}
                                         style={{ padding: '14px', borderRadius: '12px', border: '1px solid var(--colors-border)', backgroundColor: 'var(--colors-bg)', color: 'var(--colors-textMain)', transition: 'all 0.3s ease' }}
@@ -9843,7 +9667,7 @@ export default function Dashboard() {
                                     />
                                 </div>
                                 <div>
-                                    <Label style={{ marginBottom: '8px', display: 'block', fontSize: '0.9rem', color: 'var(--colors-textMuted)' }}>{convType === 'community' ? 'Community Image' : 'Group Image'} <span style={{fontSize: '0.8rem', opacity: 0.7}}>(optional)</span></Label>
+                                    <Label style={{ marginBottom: '8px', display: 'block', fontSize: '0.9rem', color: 'var(--colors-textMuted)' }}>{(convType === 'channel' || convType === 'community') ? 'Channel Icon' : 'Group Image'} <span style={{fontSize: '0.8rem', opacity: 0.7}}>(optional)</span></Label>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
                                         {convAvatarUrl && (
                                             <img src={convAvatarUrl} alt="Preview" style={{ width: '48px', height: '48px', borderRadius: '50%', objectFit: 'cover', border: '2px solid var(--colors-accent)' }} />
@@ -9862,7 +9686,7 @@ export default function Dashboard() {
                             </div>
                         )}
 
-                        {convType !== 'community' && (
+                        {convType !== 'channel' && convType !== 'community' && (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                 <Label style={{ margin: 0, fontSize: '0.9rem', color: 'var(--colors-textMuted)' }}>
@@ -10136,7 +9960,7 @@ export default function Dashboard() {
                             variant="primary"
                             fullWidth
                             onClick={handleCreateConversation}
-                            disabled={isCreatingConversation || (convType === 'community' ? !convName.trim() : (selectedUsers.length === 0 || (convType === 'group' && !convName.trim())))}
+                            disabled={isCreatingConversation || ((convType === 'channel' || convType === 'community') ? !convName.trim() : (selectedUsers.length === 0 || (convType === 'group' && !convName.trim())))}
                             style={{ 
                                 padding: '16px', 
                                 borderRadius: '16px', 
@@ -10147,27 +9971,27 @@ export default function Dashboard() {
                                 alignItems: 'center',
                                 justifyContent: 'center',
                                 gap: '10px',
-                                backgroundColor: (convType === 'community' ? convName.trim() : (selectedUsers.length > 0 && (convType === 'direct' || convName.trim()))) ? 'var(--colors-accent)' : 'var(--colors-bg)',
-                                color: (convType === 'community' ? convName.trim() : (selectedUsers.length > 0 && (convType === 'direct' || convName.trim()))) ? '#ffffff' : 'var(--colors-textMuted)',
-                                border: (convType === 'community' ? convName.trim() : (selectedUsers.length > 0 && (convType === 'direct' || convName.trim()))) ? 'none' : '1px solid var(--colors-border)',
-                                cursor: isCreatingConversation ? 'wait' : ((convType === 'community' ? !convName.trim() : (selectedUsers.length === 0 || (convType === 'group' && !convName.trim()))) ? 'not-allowed' : 'pointer'),
+                                backgroundColor: ((convType === 'channel' || convType === 'community') ? convName.trim() : (selectedUsers.length > 0 && (convType === 'direct' || convName.trim()))) ? 'var(--colors-accent)' : 'var(--colors-bg)',
+                                color: ((convType === 'channel' || convType === 'community') ? convName.trim() : (selectedUsers.length > 0 && (convType === 'direct' || convName.trim()))) ? '#ffffff' : 'var(--colors-textMuted)',
+                                border: ((convType === 'channel' || convType === 'community') ? convName.trim() : (selectedUsers.length > 0 && (convType === 'direct' || convName.trim()))) ? 'none' : '1px solid var(--colors-border)',
+                                cursor: isCreatingConversation ? 'wait' : (((convType === 'channel' || convType === 'community') ? !convName.trim() : (selectedUsers.length === 0 || (convType === 'group' && !convName.trim()))) ? 'not-allowed' : 'pointer'),
                                 opacity: isCreatingConversation ? 0.85 : 1,
                                 transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-                                boxShadow: (convType === 'community' ? convName.trim() : (selectedUsers.length > 0 && (convType === 'direct' || convName.trim()))) ? '0 8px 25px -5px rgba(6, 182, 212, 0.5)' : 'none',
-                                transform: (!isCreatingConversation && (convType === 'community' ? convName.trim() : (selectedUsers.length > 0 && (convType === 'direct' || convName.trim())))) ? 'translateY(-2px)' : 'none'
+                                boxShadow: ((convType === 'channel' || convType === 'community') ? convName.trim() : (selectedUsers.length > 0 && (convType === 'direct' || convName.trim()))) ? '0 8px 25px -5px rgba(6, 182, 212, 0.5)' : 'none',
+                                transform: (!isCreatingConversation && ((convType === 'channel' || convType === 'community') ? convName.trim() : (selectedUsers.length > 0 && (convType === 'direct' || convName.trim())))) ? 'translateY(-2px)' : 'none'
                             }}
-                            onMouseEnter={(e) => { if (!isCreatingConversation && (convType === 'community' ? convName.trim() : (selectedUsers.length > 0 && (convType === 'direct' || convName.trim())))) { e.currentTarget.style.backgroundColor = 'var(--colors-accentHover)'; e.currentTarget.style.transform = 'translateY(-3px)'; e.currentTarget.style.boxShadow = '0 12px 30px -5px rgba(6, 182, 212, 0.6)'; } }}
-                            onMouseLeave={(e) => { if (!isCreatingConversation && (convType === 'community' ? convName.trim() : (selectedUsers.length > 0 && (convType === 'direct' || convName.trim())))) { e.currentTarget.style.backgroundColor = 'var(--colors-accent)'; e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 8px 25px -5px rgba(6, 182, 212, 0.5)'; } }}
-                            onMouseDown={(e) => { if (!isCreatingConversation && (convType === 'community' ? convName.trim() : (selectedUsers.length > 0 && (convType === 'direct' || convName.trim())))) { e.currentTarget.style.transform = 'translateY(1px)'; e.currentTarget.style.boxShadow = '0 4px 15px -5px rgba(6, 182, 212, 0.4)'; } }}
-                            onMouseUp={(e) => { if (!isCreatingConversation && (convType === 'community' ? convName.trim() : (selectedUsers.length > 0 && (convType === 'direct' || convName.trim())))) { e.currentTarget.style.transform = 'translateY(-3px)'; e.currentTarget.style.boxShadow = '0 12px 30px -5px rgba(6, 182, 212, 0.6)'; } }}
+                            onMouseEnter={(e) => { if (!isCreatingConversation && ((convType === 'channel' || convType === 'community') ? convName.trim() : (selectedUsers.length > 0 && (convType === 'direct' || convName.trim())))) { e.currentTarget.style.backgroundColor = 'var(--colors-accentHover)'; e.currentTarget.style.transform = 'translateY(-3px)'; e.currentTarget.style.boxShadow = '0 12px 30px -5px rgba(6, 182, 212, 0.6)'; } }}
+                            onMouseLeave={(e) => { if (!isCreatingConversation && ((convType === 'channel' || convType === 'community') ? convName.trim() : (selectedUsers.length > 0 && (convType === 'direct' || convName.trim())))) { e.currentTarget.style.backgroundColor = 'var(--colors-accent)'; e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 8px 25px -5px rgba(6, 182, 212, 0.5)'; } }}
+                            onMouseDown={(e) => { if (!isCreatingConversation && ((convType === 'channel' || convType === 'community') ? convName.trim() : (selectedUsers.length > 0 && (convType === 'direct' || convName.trim())))) { e.currentTarget.style.transform = 'translateY(1px)'; e.currentTarget.style.boxShadow = '0 4px 15px -5px rgba(6, 182, 212, 0.4)'; } }}
+                            onMouseUp={(e) => { if (!isCreatingConversation && ((convType === 'channel' || convType === 'community') ? convName.trim() : (selectedUsers.length > 0 && (convType === 'direct' || convName.trim())))) { e.currentTarget.style.transform = 'translateY(-3px)'; e.currentTarget.style.boxShadow = '0 12px 30px -5px rgba(6, 182, 212, 0.6)'; } }}
                         >
                             {isCreatingConversation ? (
                                 <>
                                     <div style={{ width: '18px', height: '18px', border: '2.5px solid #ffffff', borderTop: '2.5px solid transparent', borderRadius: '50%', animation: 'spin 0.8s linear infinite', flexShrink: 0 }} />
-                                    <span>{convType === 'community' ? 'Creating Community...' : (convType === 'group' ? 'Creating Group...' : 'Starting Chat...')}</span>
+                                    <span>{(convType === 'channel' || convType === 'community') ? 'Creating Channel...' : (convType === 'group' ? 'Creating Group...' : 'Starting Chat...')}</span>
                                 </>
                             ) : (
-                                convType === 'community' ? 'Create Community' : (convType === 'group' ? 'Start Group Chat' : 'Start Direct Chat')
+                                (convType === 'channel' || convType === 'community') ? 'Create Channel' : (convType === 'group' ? 'Start Group Chat' : 'Start Direct Chat')
                             )}
                         </Button>
                     </ModalContent>
@@ -10710,7 +10534,7 @@ export default function Dashboard() {
                                 setContextMenu({ ...contextMenu, visible: false });
                             }}>
                                 <CheckSquare size={16} />
-                                Select {contextMenu.conversation.type === 'group' ? 'community' : 'chat'}
+                                Select {contextMenu.conversation.type === 'group' ? ((contextMenu.conversation.groupType === 'channel' || contextMenu.conversation.groupType === 'community') ? 'channel' : 'group') : 'chat'}
                             </ContextMenuItem>
                             <ContextMenuItem onClick={(e) => { 
                                 setContextMenu({ ...contextMenu, visible: false }); 
@@ -10721,7 +10545,7 @@ export default function Dashboard() {
                                 }
                             }} style={{ color: '#ef4444' }}>
                                 <Trash2 size={16} />
-                                {contextMenu.conversation.type === 'group' ? 'Leave Community' : 'Delete Chat'}
+                                {contextMenu.conversation.type === 'group' ? ((contextMenu.conversation.groupType === 'channel' || contextMenu.conversation.groupType === 'community') ? 'Unfollow Channel' : 'Leave Group') : 'Delete Chat'}
                             </ContextMenuItem>
                             <ContextMenuItem onClick={() => setContextMenu({ ...contextMenu, visible: false })}>
                                 <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm5 11h-4v4h-2v-4H7v-2h4V7h2v4h4v2z"></path></svg>

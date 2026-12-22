@@ -60,7 +60,7 @@ const conversationSchema = new mongoose.Schema({
   },
   groupType: {
     type: String,
-    enum: ['group', 'community'],
+    enum: ['group', 'channel', 'community'],
     default: 'group'
   },
   tags: [{

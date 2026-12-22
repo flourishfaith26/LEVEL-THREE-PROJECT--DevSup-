@@ -80,9 +80,9 @@ export const createConversation = async (req, res) => {
       }
     }
 
-    const isCom = (groupType === 'community' || isCommunity === true);
-    const resolvedGroupType = isCom ? 'community' : 'group';
-    const slugName = (name || 'hub').toLowerCase().replace(/[^a-z0-9]/g, '-').slice(0, 24);
+    const isChannel = (groupType === 'channel' || groupType === 'community' || isCommunity === true);
+    const resolvedGroupType = isChannel ? 'channel' : 'group';
+    const slugName = (name || 'channel').toLowerCase().replace(/[^a-z0-9]/g, '-').slice(0, 24);
     const generatedInviteCode = `devsup-${slugName}-${crypto.randomBytes(3).toString('hex')}`;
 
     const newConversation = new Conversation({
@@ -92,12 +92,12 @@ export const createConversation = async (req, res) => {
       avatarUrl: type === 'group' ? avatarUrl : undefined,
       description: type === 'group' ? description : undefined,
       admins: type === 'group' ? admins : undefined,
-      isPublic: type === 'group' ? isCom : false,
+      isPublic: type === 'group' ? isChannel : false,
       groupType: type === 'group' ? resolvedGroupType : undefined,
-      tags: Array.isArray(tags) ? tags : (isCom ? ['community', 'devsup'] : []),
+      tags: Array.isArray(tags) ? tags : (isChannel ? ['channel', 'devsup'] : []),
       inviteCode: type === 'group' ? generatedInviteCode : undefined,
-      allowAnyMemberToAdd: isCom ? true : false,
-      onlyAdminsCanMessage: isCom ? true : false
+      allowAnyMemberToAdd: isChannel ? true : false,
+      onlyAdminsCanMessage: isChannel ? true : false
     });
 
     const savedConversation = await newConversation.save();
@@ -318,7 +318,7 @@ export const addMembersToConversation = async (req, res) => {
   }
 };
 
-// Promote or demote a group/community admin
+// Promote or demote a group/channel admin
 export const updateConversationAdmin = async (req, res) => {
   try {
     const { id } = req.params;
@@ -330,7 +330,7 @@ export const updateConversationAdmin = async (req, res) => {
 
     const conversation = await Conversation.findById(id);
     if (!conversation) return res.status(404).json({ message: 'Conversation not found' });
-    if (conversation.type !== 'group') return res.status(400).json({ message: 'Admins are only supported in groups and communities' });
+    if (conversation.type !== 'group') return res.status(400).json({ message: 'Admins are only supported in groups and channels' });
 
     const auth0Id = req.auth?.payload?.sub;
     let currentUser = null;
@@ -352,7 +352,7 @@ export const updateConversationAdmin = async (req, res) => {
       );
 
       if (!isRequesterAdmin) {
-        return res.status(403).json({ message: 'Only admins can manage group/community admins' });
+        return res.status(403).json({ message: 'Only admins can manage group/channel admins' });
       }
     }
 
@@ -428,7 +428,7 @@ export const updateConversationAdmin = async (req, res) => {
   }
 };
 
-// Get public community channels for discovery
+// Get public broadcast channels for discovery
 export const getPublicCommunities = async (req, res) => {
   try {
     const dummyNames = [
@@ -440,7 +440,7 @@ export const getPublicCommunities = async (req, res) => {
     const searchQuery = (req.query.search || req.query.q || '').trim();
     let query = {
       type: 'group',
-      groupType: 'community',
+      groupType: { $in: ['channel', 'community'] },
       name: { $nin: dummyNames }
     };
 
@@ -448,7 +448,7 @@ export const getPublicCommunities = async (req, res) => {
       const escaped = searchQuery.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       query = {
         type: 'group',
-        groupType: 'community',
+        groupType: { $in: ['channel', 'community'] },
         name: { $nin: dummyNames },
         $or: [
           { name: { $regex: escaped, $options: 'i' } },
@@ -458,14 +458,14 @@ export const getPublicCommunities = async (req, res) => {
       };
     }
 
-    let communities = await Conversation.find(query)
+    let channels = await Conversation.find(query)
       .populate('participants', 'displayName avatarUrl onlineStatus techDiscipline username')
       .populate('admins', 'displayName avatarUrl username')
       .sort({ updatedAt: -1 });
 
-    res.status(200).json(communities);
+    res.status(200).json(channels);
   } catch (error) {
-    res.status(500).json({ message: 'Error fetching public communities', error: error.message });
+    res.status(500).json({ message: 'Error fetching public channels', error: error.message });
   }
 };
 

@@ -68,7 +68,7 @@ export default function JoinInvitePage() {
 
             if (!res.ok) {
                 const errData = await res.json().catch(() => ({}));
-                throw new Error(errData.message || 'Failed to join community.');
+                throw new Error(errData.message || 'Failed to join.');
             }
 
             const data = await res.json();
@@ -214,7 +214,7 @@ export default function JoinInvitePage() {
                             lineHeight: '1.5',
                             margin: '0 0 20px'
                         }}>
-                            {communityData.description || 'A collaborative developer community on DevSup.'}
+                            {communityData.description || 'A developer group or channel on DevSup.'}
                         </p>
 
                         {/* Metadata stats */}
@@ -237,7 +237,7 @@ export default function JoinInvitePage() {
                             </div>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                                 <span style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: '#10B981', boxShadow: '0 0 8px #10B981' }} />
-                                <span>Active Community</span>
+                                <span>{(communityData.groupType === 'channel' || communityData.groupType === 'community') ? 'Public Channel' : 'Active Group'}</span>
                             </div>
                         </div>
 
@@ -264,7 +264,7 @@ export default function JoinInvitePage() {
                                 transition: 'all 0.15s ease'
                             }}
                         >
-                            <span>{joining ? 'Joining Channel...' : (isAuthenticated ? 'Accept Invite & Open Chat' : 'Sign in to Join Community')}</span>
+                            <span>{joining ? 'Joining...' : (isAuthenticated ? 'Accept Invite & Open' : ((communityData.groupType === 'channel' || communityData.groupType === 'community') ? 'Sign in to Follow Channel' : 'Sign in to Join Group'))}</span>
                             <ArrowRight size={18} />
                         </button>
 
