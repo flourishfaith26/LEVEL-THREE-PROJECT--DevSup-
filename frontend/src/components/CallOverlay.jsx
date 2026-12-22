@@ -1508,8 +1508,8 @@ const CallOverlay = ({
                                             style={{
                                                 width: '100%',
                                                 height: '100%',
-                                                objectFit: isMobile ? 'cover' : 'contain',
-                                                objectPosition: 'center top',
+                                                objectFit: 'contain',
+                                                objectPosition: 'center',
                                                 transform: 'scaleX(-1)',
                                                 display: isVideoOff ? 'none' : 'block'
                                             }}
@@ -1571,8 +1571,8 @@ const CallOverlay = ({
                                             style={{
                                                 width: '100%',
                                                 height: '100%',
-                                                objectFit: isMobile ? 'cover' : 'contain',
-                                                objectPosition: 'center top',
+                                                objectFit: 'contain',
+                                                objectPosition: 'center',
                                                 display: peer.isVideo ? 'block' : 'none'
                                             }}
                                         />
@@ -1764,7 +1764,7 @@ const CallOverlay = ({
                                         maxWidth: '100%',
                                         maxHeight: '100%',
                                         borderRadius: isMobile ? '0' : '16px',
-                                        objectFit: isMobile ? 'cover' : 'contain',
+                                        objectFit: 'contain',
                                         objectPosition: 'center',
                                         backgroundColor: '#080f15',
                                         boxShadow: isMobile ? 'none' : '0 20px 50px rgba(0, 0, 0, 0.6)',
@@ -1856,7 +1856,8 @@ const CallOverlay = ({
                             style={{
                                 width: '100%',
                                 height: '100%',
-                                objectFit: 'cover',
+                                objectFit: 'contain',
+                                objectPosition: 'center',
                                 transform: 'scaleX(-1)',
                                 display: isVideoOff ? 'none' : 'block'
                             }}
