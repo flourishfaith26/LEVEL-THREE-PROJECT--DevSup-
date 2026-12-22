@@ -3269,6 +3269,8 @@ export default function Dashboard() {
             setConvType(forcedType);
         } else if (activeTab === 'communities') {
             setConvType('channel');
+        } else if (activeTab === 'groups') {
+            setConvType('group');
         } else {
             setConvType('direct');
         }
@@ -5114,6 +5116,13 @@ export default function Dashboard() {
                         <MessageSquare size={22} />
                     </NavRailItem>
                     <NavRailItem
+                        active={activeTab === 'groups'}
+                        onClick={() => handleTabChange('groups')}
+                        title="Groups"
+                    >
+                        <Users size={22} />
+                    </NavRailItem>
+                    <NavRailItem
                         active={activeTab === 'communities'}
                         onClick={() => handleTabChange('communities')}
                         title="Channels"
@@ -5610,6 +5619,211 @@ export default function Dashboard() {
                                 );
                             })
                         )}
+                    </>
+                )}
+
+                {activeTab === 'groups' && (
+                    <>
+                        <div style={{ padding: '8px 20px 12px' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', marginBottom: '16px' }}>
+                                <h2 style={{ fontSize: '1.45rem', margin: 0, fontWeight: '700', color: 'var(--colors-textMain)' }}>
+                                    {isChatsSelectionMode ? `${selectedChats.length} selected` : 'Groups'}
+                                </h2>
+                                {isChatsSelectionMode ? (
+                                    <div style={{ display: 'flex', gap: '8px' }}>
+                                        <IconButton title="Leave selected groups" onClick={deleteSelectedChats} disabled={!selectedChats.length} style={{ color: '#ff6b6b', backgroundColor: '#2a3942', width: '40px', height: '40px', opacity: selectedChats.length ? 1 : 0.45 }}>
+                                            <Trash2 size={20} />
+                                        </IconButton>
+                                        <IconButton title="Cancel selection" onClick={cancelChatSelection} style={{ color: '#d1d7db', backgroundColor: '#2a3942', width: '40px', height: '40px' }}>
+                                            <X size={20} />
+                                        </IconButton>
+                                    </div>
+                                ) : (
+                                    <div style={{ display: 'flex', gap: '8px' }}>
+                                        <IconButton title="Create Group" onClick={() => { openCreateModal('group'); }} style={{ backgroundColor: 'var(--colors-surface)', color: 'var(--colors-textMain)' }}>
+                                            <Plus size={20} />
+                                        </IconButton>
+                                        <div style={{ position: 'relative' }}>
+                                            <IconButton title="Menu" onClick={() => setIsChatsMenuOpen(!isChatsMenuOpen)} style={{ backgroundColor: 'transparent', color: 'var(--colors-textMuted)' }}>
+                                                <MoreVertical size={20} />
+                                            </IconButton>
+                                            {isChatsMenuOpen && (
+                                                <>
+                                                    <div
+                                                        style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 1999 }}
+                                                        onClick={() => setIsChatsMenuOpen(false)}
+                                                    />
+                                                    <ContextMenuContainer style={{ top: '100%', right: 0, marginTop: '12px', zIndex: 2000 }}>
+                                                        <ContextMenuItem onClick={() => { openCreateModal('group'); setIsChatsMenuOpen(false); }}>
+                                                            <Users size={18} style={{ opacity: 0.85 }} />
+                                                            New group
+                                                        </ContextMenuItem>
+                                                        <ContextMenuItem onClick={() => { setIsChatsSelectionMode(true); setSelectedChats([]); setIsChatsMenuOpen(false); }}>
+                                                            <CheckSquare size={18} style={{ opacity: 0.8 }} />
+                                                            Select groups
+                                                        </ContextMenuItem>
+                                                        <ContextMenuItem onClick={() => { handleTabChange('settings'); setIsChatsMenuOpen(false); }}>
+                                                            <Settings size={18} style={{ opacity: 0.8 }} />
+                                                            Settings
+                                                        </ContextMenuItem>
+                                                        <ContextMenuItem onClick={() => { setIsLogoutModalOpen(true); setIsChatsMenuOpen(false); }}>
+                                                            <LogOut size={18} style={{ opacity: 0.8 }} />
+                                                            Log out
+                                                        </ContextMenuItem>
+                                                    </ContextMenuContainer>
+                                                </>
+                                            )}
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                            <div style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                backgroundColor: 'var(--colors-bg)',
+                                padding: '8px 12px',
+                                borderRadius: '8px',
+                                gap: '12px',
+                                marginBottom: '12px'
+                            }}>
+                                <Search size={18} color="var(--colors-textMuted)" />
+                                <input
+                                    type="text"
+                                    placeholder="Search groups..."
+                                    value={chatSearchQuery}
+                                    onChange={(e) => setChatSearchQuery(e.target.value)}
+                                    style={{
+                                        border: 'none',
+                                        background: 'transparent',
+                                        outline: 'none',
+                                        color: 'var(--colors-textMain)',
+                                        fontSize: '0.95rem',
+                                        width: '100%'
+                                    }}
+                                />
+                            </div>
+                        </div>
+
+                        {(() => {
+                            const groupList = [...conversations].filter(c => {
+                                if (c.type !== 'group' || c.groupType === 'channel' || c.groupType === 'community') return false;
+                                if (!chatSearchQuery) return true;
+                                const q = chatSearchQuery.toLowerCase();
+                                return (c.name || '').toLowerCase().includes(q) || (c.description || '').toLowerCase().includes(q);
+                            });
+
+                            if (groupList.length === 0) {
+                                return chatSearchQuery.trim() ? (
+                                    <div style={{ color: 'var(--colors-textMuted)', fontSize: '0.9rem', padding: '24px 20px', textAlign: 'center' }}>
+                                        No groups found matching "{chatSearchQuery}".
+                                    </div>
+                                ) : (
+                                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '32px 20px', gap: '16px', textAlign: 'center' }}>
+                                        <Users size={40} color="var(--colors-accent)" style={{ opacity: 0.7 }} />
+                                        <div style={{ color: 'var(--colors-textMuted)', fontSize: '0.9rem', lineHeight: 1.5 }}>
+                                            No groups yet. Create a group chat to collaborate with multiple developers.
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => openCreateModal('group')}
+                                            style={{
+                                                padding: '8px 16px',
+                                                borderRadius: '20px',
+                                                backgroundColor: 'var(--colors-accent)',
+                                                border: 'none',
+                                                color: '#fff',
+                                                fontSize: '0.85rem',
+                                                fontWeight: '600',
+                                                cursor: 'pointer',
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                gap: '6px'
+                                            }}
+                                        >
+                                            <Plus size={16} />
+                                            <span>Create Group</span>
+                                        </button>
+                                    </div>
+                                );
+                            }
+
+                            return groupList.map(conv => {
+                                const convId = String(conv._id);
+                                const isSelected = isChatsSelectionMode && selectedChats.includes(convId);
+                                const isActive = !isChatsSelectionMode && String(activeConversationId) === convId;
+                                const avatarSrc = conv.avatarUrl ? (conv.avatarUrl.startsWith('http') ? conv.avatarUrl : `${BACKEND_URL}${conv.avatarUrl}`) : null;
+                                return (
+                                    <ChannelItem
+                                        key={convId}
+                                        active={isActive || isSelected}
+                                        onClick={() => {
+                                            if (isChatsSelectionMode) {
+                                                toggleChatSelection(convId);
+                                                return;
+                                            }
+                                            handleSelectConversation(convId);
+                                        }}
+                                        onContextMenu={(e) => {
+                                            e.preventDefault();
+                                            setContextMenu({ visible: true, x: e.clientX, y: e.clientY, message: null, callLog: null, conversation: conv });
+                                        }}
+                                        style={{ padding: '8px 14px', minHeight: '58px', gap: '12px' }}
+                                    >
+                                        {isChatsSelectionMode && (
+                                            <div style={{
+                                                width: '20px',
+                                                height: '20px',
+                                                borderRadius: '50%',
+                                                border: `2px solid ${isSelected ? 'var(--colors-accent)' : 'var(--colors-textMuted)'}`,
+                                                backgroundColor: isSelected ? 'var(--colors-accent)' : 'transparent',
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'center',
+                                                flexShrink: 0
+                                            }}>
+                                                {isSelected && <Check size={12} color="#111b21" strokeWidth={3} />}
+                                            </div>
+                                        )}
+                                        <div style={{ position: 'relative', flexShrink: 0 }}>
+                                            {avatarSrc ? (
+                                                <Avatar
+                                                    src={avatarSrc}
+                                                    alt={conv.name}
+                                                    style={{ width: '44px', height: '44px', borderRadius: '50%', objectFit: 'cover' }}
+                                                    onError={(e) => { e.currentTarget.src = '/default-avatar.svg'; }}
+                                                />
+                                            ) : (
+                                                <div style={{ width: '44px', height: '44px', borderRadius: '50%', backgroundColor: 'rgba(6, 182, 212, 0.14)', border: '1px solid rgba(6, 182, 212, 0.35)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--colors-accent)' }}>
+                                                    <Users size={20} />
+                                                </div>
+                                            )}
+                                        </div>
+                                        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '3px' }}>
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                                                <span style={{ fontSize: '0.94rem', fontWeight: conv.unreadCount > 0 ? '700' : '500', color: conv.unreadCount > 0 ? '#ffffff' : 'var(--colors-textMain, #e2e8f0)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', lineHeight: 1.2 }}>
+                                                    {conv.name || 'Unnamed Group'}
+                                                </span>
+                                                {conv.lastMessage && (
+                                                    <span style={{ fontSize: '0.72rem', color: conv.unreadCount > 0 ? 'var(--colors-accent)' : 'var(--colors-textMuted)', flexShrink: 0, fontWeight: conv.unreadCount > 0 ? '700' : 'normal', lineHeight: 1.2 }}>
+                                                        {formatMessageTime(conv.lastMessage.createdAt, false)}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                                                <span style={{ fontSize: '0.82rem', color: conv.unreadCount > 0 ? '#f8fafc' : 'var(--colors-textMuted)', fontWeight: conv.unreadCount > 0 ? '600' : 'normal', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', lineHeight: 1.2 }}>
+                                                    {conv.lastMessage ? formatLastMessagePreview(conv.lastMessage, mongoUserId) : `${conv.participants?.length || 0} members`}
+                                                </span>
+                                                {conv.unreadCount > 0 && (
+                                                    <div style={{ backgroundColor: 'var(--colors-accent)', color: '#fff', fontSize: '0.72rem', fontWeight: '800', padding: '2px 7px', borderRadius: '12px', minWidth: '20px', boxShadow: '0 2px 8px rgba(6, 182, 212, 0.45)', textAlign: 'center', lineHeight: 1.2 }}>
+                                                        {conv.unreadCount}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        </div>
+                                    </ChannelItem>
+                                );
+                            });
+                        })()}
                     </>
                 )}
 
@@ -6779,7 +6993,7 @@ export default function Dashboard() {
                                         <Suspense fallback={null}><EventsView type="hackathons" /></Suspense>
                                     </div>
                                 </div>
-                            ) : (!activeConversation || activeTab === 'chats' || (activeTab === 'communities' && communityTab === 'chat')) ? (
+                            ) : (!activeConversation || activeTab === 'chats' || activeTab === 'groups' || (activeTab === 'communities' && communityTab === 'chat')) ? (
                                 <>
                                     <MessageList
                                         ref={messageListRef}
@@ -8542,7 +8756,7 @@ export default function Dashboard() {
                                 );
                             })()
                         )}
-                        {(activeTab === 'chats' || activeTab === 'communities') && (
+                        {(activeTab === 'chats' || activeTab === 'groups' || activeTab === 'communities') && (
                             isLiveCodingOpen ? (
                                 <div style={{ flex: 1, display: 'flex', flexDirection: 'column', position: 'relative', minHeight: 0, width: '100%', height: '100%' }}>
                                     <Suspense fallback={null}>
@@ -8579,14 +8793,16 @@ export default function Dashboard() {
                                     }}>
                                         {activeTab === 'communities' ? 
                                             <Radio size={64} color="var(--colors-accent)" strokeWidth={1.5} style={{ filter: 'drop-shadow(0 0 8px rgba(6,182,212,0.5))' }} /> : 
+                                         activeTab === 'groups' ?
+                                            <Users size={64} color="var(--colors-accent)" strokeWidth={1.5} style={{ filter: 'drop-shadow(0 0 8px rgba(6,182,212,0.5))' }} /> :
                                             <DevSupLogo size={70} />
                                         }
                                     </div>
                                     <h2 style={{ color: 'var(--colors-textMain)', fontSize: '2.5rem', marginBottom: '16px', fontWeight: '500', letterSpacing: '-0.5px', position: 'relative', zIndex: 1, textShadow: '0 2px 10px rgba(0,0,0,0.5)' }}>
-                                        {activeTab === 'communities' ? "Channels" : "Welcome to DevSup!"}
+                                        {activeTab === 'communities' ? "Channels" : activeTab === 'groups' ? "Groups" : "Welcome to DevSup!"}
                                     </h2>
                                     <p style={{ color: 'var(--colors-textMuted)', fontSize: '1.1rem', maxWidth: '400px', textAlign: 'center', lineHeight: '1.6', position: 'relative', zIndex: 1 }}>
-                                        {activeTab === 'communities' ? "Follow a channel to receive updates, or create your own broadcast channel." : "Click the + button in the sidebar to start a new chat or group."}
+                                        {activeTab === 'communities' ? "Follow a channel to receive updates, or create your own broadcast channel." : activeTab === 'groups' ? "Select a group to start messaging, or create a new group." : "Click the + button in the sidebar to start a new chat or group."}
                                     </p>
                                 </div>
                             )
