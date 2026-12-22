@@ -4946,7 +4946,7 @@ export default function Dashboard() {
         const caption = lastMsg.caption?.trim() ? ` ${lastMsg.caption.trim()}` : '';
 
         if (content.startsWith('$SYSTEM_EVENT$|')) {
-            return formatSystemEventText(content, myId);
+            return formatSystemEventText(content, currentUserId);
         }
 
         if (content.startsWith('$STATUS_REPLY$|') || content.startsWith('[Status:') || content.startsWith('[Status :')) {
