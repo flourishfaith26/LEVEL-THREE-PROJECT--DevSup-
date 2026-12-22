@@ -176,6 +176,11 @@ export const updateConversation = async (req, res) => {
         .populate('admins', 'displayName avatarUrl username')
         .populate('lastMessage');
 
+    if (populatedConversation) {
+      populatedConversation.participants = (populatedConversation.participants || []).filter(Boolean);
+      populatedConversation.admins = (populatedConversation.admins || []).filter(Boolean);
+    }
+
     const io = req.app.get('io');
     if (io) {
       io.to(String(id)).emit('conversation_updated', populatedConversation);
@@ -283,6 +288,11 @@ export const addMembersToConversation = async (req, res) => {
         .populate('participants', 'displayName avatarUrl onlineStatus techDiscipline username')
         .populate('admins', 'displayName avatarUrl username')
         .populate('lastMessage');
+
+    if (populatedConversation) {
+      populatedConversation.participants = (populatedConversation.participants || []).filter(Boolean);
+      populatedConversation.admins = (populatedConversation.admins || []).filter(Boolean);
+    }
 
     const io = req.app.get('io');
     if (io) {

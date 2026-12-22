@@ -18,9 +18,14 @@ class ErrorBoundary extends Component {
         if (this.state.hasError) {
             return this.props.fallback || (
                 <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '24px', color: 'var(--colors-textMuted)', textAlign: 'center' }}>
-                    <p style={{ marginBottom: '12px', fontSize: '0.95rem', color: 'var(--colors-textMain)' }}>
+                    <p style={{ marginBottom: '8px', fontSize: '0.95rem', color: 'var(--colors-textMain)' }}>
                         Something went wrong loading this section.
                     </p>
+                    {this.state.error?.message && (
+                        <p style={{ marginBottom: '14px', fontSize: '0.78rem', color: 'var(--colors-textMuted)', maxWidth: '460px', wordBreak: 'break-word', fontFamily: 'monospace' }}>
+                            {this.state.error.message}
+                        </p>
+                    )}
                     <button
                         type="button"
                         onClick={() => this.setState({ hasError: false, error: null })}

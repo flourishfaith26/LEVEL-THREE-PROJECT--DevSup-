@@ -6308,7 +6308,7 @@ export default function Dashboard() {
                                                 <span style={{ fontSize: '0.8rem', color: 'var(--colors-textMuted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                                                     {(() => {
                                                         if (activeConversation.type === 'group') {
-                                                            return activeConversation.participants?.map(p => p._id === mongoUserId ? 'You' : p.displayName).join(', ');
+                                                            return (activeConversation.participants || []).filter(Boolean).map(p => String(p?._id || p) === String(mongoUserId) ? 'You' : (p?.displayName || p?.username || 'Member')).join(', ');
                                                         }
                                                         const other = activeConversation.participants?.find(p => p._id !== mongoUserId);
                                                         return (
@@ -6347,9 +6347,9 @@ export default function Dashboard() {
                                         />
                                     )}
                                     {activeConversation.type === 'group' && activeConversation.groupType !== 'community' && (
-                                        activeConversation.admins?.some(a => (a._id || a).toString() === mongoUserId) || 
+                                        activeConversation.admins?.filter(Boolean).some(a => String(a?._id || a) === String(mongoUserId)) || 
                                         activeConversation.allowAnyMemberToAdd || 
-                                        (!activeConversation.admins?.length && activeConversation.participants?.some(p => (p._id || p).toString() === mongoUserId))
+                                        (!activeConversation.admins?.filter(Boolean).length && activeConversation.participants?.filter(Boolean).some(p => String(p?._id || p) === String(mongoUserId)))
                                     ) && (
                                         <IconButton desktopOnly onClick={() => setIsAddMembersModalOpen(true)} title="Add Members">
                                             <UserPlus size={20} />
@@ -9246,9 +9246,9 @@ export default function Dashboard() {
                             <div style={{ padding: '16px', backgroundColor: 'var(--colors-surface)' }}>
                                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
                                     <div style={{ color: 'var(--colors-textMuted)', fontSize: '0.9rem' }}>{activeConversation.participants?.length || 0} participants</div>
-                                    {(activeConversation.admins?.some(a => (a._id || a).toString() === mongoUserId) ||
+                                    {(activeConversation.admins?.filter(Boolean).some(a => String(a?._id || a) === String(mongoUserId)) ||
                                       activeConversation.allowAnyMemberToAdd ||
-                                      (!activeConversation.admins?.length && activeConversation.participants?.some(p => (p._id || p).toString() === mongoUserId))
+                                      (!activeConversation.admins?.filter(Boolean).length && activeConversation.participants?.filter(Boolean).some(p => String(p?._id || p) === String(mongoUserId)))
                                     ) && (
                                         <button
                                             type="button"
@@ -9273,23 +9273,24 @@ export default function Dashboard() {
                                     )}
                                 </div>
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                                    {activeConversation?.participants?.map((participant, pIndex) => {
-                                        const participantId = String(participant._id || participant);
-                                        const isParticipantAdmin = (Array.isArray(activeConversation.admins) && activeConversation.admins.length > 0)
-                                            ? activeConversation.admins.some(a => String(a._id || a) === participantId)
+                                    {(activeConversation?.participants || []).filter(Boolean).map((participant, pIndex) => {
+                                        const participantId = String(participant?._id || participant);
+                                        const cleanAdmins = (activeConversation.admins || []).filter(Boolean);
+                                        const isParticipantAdmin = cleanAdmins.length > 0
+                                            ? cleanAdmins.some(a => String(a?._id || a) === participantId)
                                             : pIndex === 0;
                                         const isSelf = participantId === String(mongoUserId);
 
                                         return (
                                             <div key={participantId} style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                                                 <Avatar
-                                                    src={isSelf ? getAvatarUrl(currentUserData?.avatarUrl || user?.picture || participant.avatarUrl) : getAvatarUrl(participant.avatarUrl)} onError={(e) => { e.currentTarget.src = '/default-avatar.svg'; }}
+                                                    src={isSelf ? getAvatarUrl(currentUserData?.avatarUrl || user?.picture || participant?.avatarUrl) : getAvatarUrl(participant?.avatarUrl)} onError={(e) => { e.currentTarget.src = '/default-avatar.svg'; }}
                                                     style={{ width: '40px', height: '40px', flexShrink: 0 }}
                                                 />
                                                 <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0 }}>
                                                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                                                         <span style={{ color: 'var(--colors-textMain)', fontSize: '1rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                                            {isSelf ? 'You' : participant.displayName}
+                                                            {isSelf ? 'You' : (participant?.displayName || participant?.username || 'Member')}
                                                         </span>
                                                         {isParticipantAdmin && (
                                                             <span style={{
@@ -10239,15 +10240,15 @@ export default function Dashboard() {
                             padding: '8px 0',
                         }}>
                             {(() => {
-                                const existingMemberIds = (activeConversation.participants || []).map(p => String(p._id || p));
+                                const existingMemberIds = (activeConversation.participants || []).filter(Boolean).map(p => String(p?._id || p));
                                 
                                 const candidateMap = new Map();
-                                (allUsers || []).forEach(u => {
+                                (Array.isArray(allUsers) ? allUsers : []).forEach(u => {
                                     if (u?._id && String(u._id) !== String(mongoUserId)) {
                                         candidateMap.set(String(u._id), u);
                                     }
                                 });
-                                (addMembersSearchResults || []).forEach(u => {
+                                (Array.isArray(addMembersSearchResults) ? addMembersSearchResults : []).forEach(u => {
                                     if (u?._id && String(u._id) !== String(mongoUserId)) {
                                         candidateMap.set(String(u._id), u);
                                     }
